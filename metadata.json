@@ -1,0 +1,6 @@
+{
+  "name": "منظومة التحصيل الرقمي — الجولة الافتراضية",
+  "description": "تجربة معمارية ثلاثية الأبعاد فائقة الواقعية وجولة افتراضية تفاعلية في مبنى منظومة التحصيل الرقمي تشمل جميع الإدارات الثماني ومكتب الرئيس التنفيذي والموظفين الـ34.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
