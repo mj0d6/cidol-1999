@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
+  buildGuidedDronePath,
   DRONE_DURATION_SEC,
   DRONE_KEYFRAMES,
   ROOMS,
@@ -20,7 +21,7 @@ export type ViewMode = 'walk' | 'drone' | 'isometric';
 
 export interface CameraTargetRequest {
   id: number;
-  kind: 'zone' | 'employee' | 'overview' | 'corridor';
+  kind: 'zone' | 'guided_zone' | 'employee' | 'overview' | 'corridor';
   zoneId?: ZoneId;
   employeeId?: string;
 }
@@ -56,6 +57,7 @@ interface OfficeSceneCanvasProps {
   onDroneKeyframeChange: (index: number) => void;
   onDroneProgress?: (timeSec: number, keyframeIndex: number) => void;
   onNearbyEmployeeChange: (employee: EmployeeSpec | null) => void;
+  onGuidedFlightComplete?: (zoneId: ZoneId) => void;
 }
 
 const _vec3 = new THREE.Vector3();
@@ -85,6 +87,7 @@ export function OfficeSceneCanvas({
   onDroneKeyframeChange,
   onDroneProgress,
   onNearbyEmployeeChange,
+  onGuidedFlightComplete,
 }: OfficeSceneCanvasProps) {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const labelsContainerRef = useRef<HTMLDivElement | null>(null);
@@ -99,6 +102,7 @@ export function OfficeSceneCanvas({
     onDroneKeyframeChange,
     onDroneProgress,
     onNearbyEmployeeChange,
+    onGuidedFlightComplete,
   });
 
   viewModeRef.current = viewMode;
@@ -111,6 +115,7 @@ export function OfficeSceneCanvas({
     onDroneKeyframeChange,
     onDroneProgress,
     onNearbyEmployeeChange,
+    onGuidedFlightComplete,
   };
 
   const flightRef = useRef<{
@@ -125,6 +130,23 @@ export function OfficeSceneCanvas({
     isIsometric: false,
   });
 
+  const guidedFlightRef = useRef<{
+    active: boolean;
+    curve: THREE.CatmullRomCurve3 | null;
+    finalLookAt: THREE.Vector3;
+    elapsed: number;
+    durationSec: number;
+    targetZoneId: ZoneId;
+  }>({
+    active: false,
+    curve: null,
+    finalLookAt: new THREE.Vector3(0, 1.5, 0),
+    elapsed: 0,
+    durationSec: 3.0,
+    targetZoneId: 'atrium',
+  });
+
+  const cameraPosRef = useRef<THREE.Vector3>(new THREE.Vector3(0, 2.25, 30.8));
   const actorsRef = useRef<EmployeeActor[]>([]);
   const droneTimeRef = useRef<number>(0);
   const lastDroneReportedIdxRef = useRef<number>(-1);
@@ -137,6 +159,7 @@ export function OfficeSceneCanvas({
   // Sync camera flights when viewMode or droneIndex jumps manually
   useEffect(() => {
     if (viewMode === 'isometric') {
+      guidedFlightRef.current.active = false;
       flightRef.current = {
         active: true,
         targetPos: new THREE.Vector3(0, 31.5, 34.5),
@@ -144,6 +167,7 @@ export function OfficeSceneCanvas({
         isIsometric: true,
       };
     } else if (viewMode === 'drone') {
+      guidedFlightRef.current.active = false;
       if (droneIndex !== lastDroneReportedIdxRef.current) {
         const kf = DRONE_KEYFRAMES[droneIndex % DRONE_KEYFRAMES.length];
         droneTimeRef.current = kf.timeSec;
@@ -189,6 +213,8 @@ export function OfficeSceneCanvas({
   useEffect(() => {
     if (!targetRequest) return;
     resetZoomRef.current?.();
+    guidedFlightRef.current.active = false;
+
     if (targetRequest.kind === 'overview') {
       flightRef.current = {
         active: true,
@@ -202,6 +228,46 @@ export function OfficeSceneCanvas({
         targetPos: new THREE.Vector3(0, 1.74, 18.8),
         targetLook: new THREE.Vector3(4.2, 1.65, 6.0),
         isIsometric: false,
+      };
+    } else if (targetRequest.kind === 'guided_zone' && targetRequest.zoneId) {
+      const empActor = targetRequest.employeeId
+        ? actorsRef.current.find((a) => a.employee.id === targetRequest.employeeId)
+        : undefined;
+      const guided = buildGuidedDronePath(
+        {
+          x: cameraPosRef.current.x,
+          y: cameraPosRef.current.y,
+          z: cameraPosRef.current.z,
+        },
+        targetRequest.zoneId,
+        empActor
+          ? {
+              pos: {
+                x: empActor.approachCameraPos.x,
+                y: empActor.approachCameraPos.y,
+                z: empActor.approachCameraPos.z,
+              },
+              lookAt: {
+                x: empActor.approachLookAt.x,
+                y: empActor.approachLookAt.y,
+                z: empActor.approachLookAt.z,
+              },
+            }
+          : undefined
+      );
+      const pts = guided.waypoints.map((p) => new THREE.Vector3(p.x, p.y, p.z));
+      flightRef.current.active = false;
+      guidedFlightRef.current = {
+        active: true,
+        curve: new THREE.CatmullRomCurve3(pts, false, 'centripetal', 0.45),
+        finalLookAt: new THREE.Vector3(
+          guided.finalLookAt.x,
+          guided.finalLookAt.y,
+          guided.finalLookAt.z
+        ),
+        elapsed: 0,
+        durationSec: guided.durationSec,
+        targetZoneId: targetRequest.zoneId,
       };
     } else if (targetRequest.kind === 'zone' && targetRequest.zoneId) {
       const room = getRoomById(targetRequest.zoneId);
@@ -247,7 +313,7 @@ export function OfficeSceneCanvas({
     });
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.92;
+    renderer.toneMappingExposure = 0.84;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -258,8 +324,8 @@ export function OfficeSceneCanvas({
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xcddae6);
-    scene.fog = new THREE.FogExp2(0xdbe3eb, 0.0008);
+    scene.background = new THREE.Color(0xc8d8e6);
+    scene.fog = null;
 
     const camera = new THREE.PerspectiveCamera(
       computeResponsiveFov(width, height),
@@ -272,47 +338,55 @@ export function OfficeSceneCanvas({
     const lookTarget = new THREE.Vector3(0, 3.6, 2.0);
     camera.lookAt(lookTarget);
 
-    // Studio PBR Reflections
+    // Studio PBR Reflections calibrated so ambient reflection never washes out walls or glass
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
     scene.environment = pmremGenerator.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environmentIntensity = 0.45;
     pmremGenerator.dispose();
 
-    // Calibrated Architectural Contrast: Crisp Skylight vs Warm Interior Tungsten Glow
-    const hemiLight = new THREE.HemisphereLight(0xf0f6fc, 0x766450, 0.38);
+    // Calibrated Architectural Contrast: Crisp Skylight vs Warm Interior Tungsten Glow (Zero Haze/Overexposure)
+    const hemiLight = new THREE.HemisphereLight(0xeef5fc, 0x6e5b47, 0.28);
     scene.add(hemiLight);
 
-    const sunLight = new THREE.DirectionalLight(0xffeed4, 0.88);
+    const sunLight = new THREE.DirectionalLight(0xfff1d6, 0.78);
     sunLight.position.set(18, 34, 24);
     sunLight.castShadow = !isSoftwareGl;
-    sunLight.shadow.mapSize.width = 1024;
-    sunLight.shadow.mapSize.height = 1024;
+    sunLight.shadow.mapSize.width = 2048;
+    sunLight.shadow.mapSize.height = 2048;
     sunLight.shadow.camera.near = 5;
-    sunLight.shadow.camera.far = 100;
-    const d = 32;
+    sunLight.shadow.camera.far = 96;
+    const d = 29;
     sunLight.shadow.camera.left = -d;
     sunLight.shadow.camera.right = d;
     sunLight.shadow.camera.top = d;
     sunLight.shadow.camera.bottom = -d;
-    sunLight.shadow.bias = -0.0005;
-    sunLight.shadow.normalBias = 0.02;
+    sunLight.shadow.bias = -0.00035;
+    sunLight.shadow.normalBias = 0.015;
     scene.add(sunLight);
 
-    const rimLight = new THREE.DirectionalLight(0xcce2f8, 0.4);
+    const rimLight = new THREE.DirectionalLight(0xcce2f8, 0.28);
     rimLight.position.set(-22, 18, -24);
     scene.add(rimLight);
 
-    // Warm golden tungsten interior fill lights along glass pavilions & corridors
-    const warmFills: Array<[number, number, number]> = [
-      [-14.5, 3.05, -11.5],
-      [0, 3.05, -11.5],
-      [14.5, 3.05, -11.5],
-      [7.25, 3.25, 0],
-      [-7.25, 3.25, 0],
-      [0, 3.05, 11.5],
-      [0, 4.2, 21.4],
+    // Balanced warm golden tungsten interior fill lights (crisp richness without washing out marble walls)
+    const warmFills: Array<[number, number, number, number]> = [
+      [-14.5, 3.0, -11.5, 0.56],
+      [0, 3.0, -11.5, 0.56],
+      [14.5, 3.0, -11.5, 0.56],
+      [-14.5, 3.0, 0, 0.56],
+      [0, 3.0, 0, 0.56],
+      [14.5, 3.0, 0, 0.56],
+      [-14.5, 3.0, 11.5, 0.56],
+      [0, 3.0, 11.5, 0.56],
+      [14.5, 3.0, 11.5, 0.56],
+      [-7.25, 4.3, -13.5, 0.52],
+      [7.25, 4.3, -13.5, 0.52],
+      [-7.25, 4.3, 2.0, 0.52],
+      [7.25, 4.3, 2.0, 0.52],
+      [0, 4.2, 21.4, 0.62],
     ];
-    for (const [lx, ly, lz] of warmFills) {
-      const pt = new THREE.PointLight(0xffc773, 1.18, 22, 1.45);
+    for (const [lx, ly, lz, intensity] of warmFills) {
+      const pt = new THREE.PointLight(0xffc978, intensity, 15, 1.8);
       pt.position.set(lx, ly, lz);
       scene.add(pt);
     }
@@ -462,6 +536,7 @@ export function OfficeSceneCanvas({
 
       if (dragDistance > 4) {
         flightRef.current.active = false;
+        guidedFlightRef.current.active = false;
       }
 
       if (viewModeRef.current === 'isometric') {
@@ -653,25 +728,78 @@ export function OfficeSceneCanvas({
 
       employeesRig.updateAnimations(elapsed);
 
-      if (flightRef.current.active) {
-        const alpha = isSoftwareGl ? 0.94 : 1 - Math.exp(-7.2 * dt);
-        camera.position.lerp(flightRef.current.targetPos, alpha);
-        lookTarget.lerp(flightRef.current.targetLook, alpha);
-        camera.lookAt(lookTarget);
-        syncAnglesFromLookTarget();
+      const intent = movementIntentRef.current;
+      const hasManualInput =
+        keys['KeyW'] ||
+        keys['KeyS'] ||
+        keys['KeyA'] ||
+        keys['KeyD'] ||
+        keys['ArrowUp'] ||
+        keys['ArrowDown'] ||
+        keys['ArrowLeft'] ||
+        keys['ArrowRight'] ||
+        intent.forward ||
+        intent.backward ||
+        intent.left ||
+        intent.right;
 
-        if (
-          isSoftwareGl ||
-          (camera.position.distanceTo(flightRef.current.targetPos) < 0.22 &&
-            lookTarget.distanceTo(flightRef.current.targetLook) < 0.22)
-        ) {
-          camera.position.copy(flightRef.current.targetPos);
-          lookTarget.copy(flightRef.current.targetLook);
+      if (guidedFlightRef.current.active && guidedFlightRef.current.curve) {
+        const gf = guidedFlightRef.current;
+        const curve = gf.curve;
+
+        if (hasManualInput || !curve) {
+          gf.active = false;
+        } else {
+          gf.elapsed += isSoftwareGl ? Math.max(dt, gf.durationSec) : dt;
+          const rawT = THREE.MathUtils.clamp(gf.elapsed / gf.durationSec, 0, 1);
+          const u = rawT * rawT * (3 - 2 * rawT);
+
+          curve.getPointAt(u, _splinePos);
+          const smoothPosAlpha = isSoftwareGl ? 1 : 1 - Math.exp(-10.5 * dt);
+          camera.position.lerp(_splinePos, smoothPosAlpha);
+
+          const lookAheadU = Math.min(1, u + 0.08);
+          curve.getPointAt(lookAheadU, _splineLook);
+          _splineLook.y -= 0.14;
+          const blendToFinal = THREE.MathUtils.smoothstep(u, 0.68, 1.0);
+          _splineLook.lerp(gf.finalLookAt, blendToFinal);
+          lookTarget.lerp(_splineLook, isSoftwareGl ? 1 : 1 - Math.exp(-8.5 * dt));
           camera.lookAt(lookTarget);
           syncAnglesFromLookTarget();
+
+          if (rawT >= 1) {
+            camera.position.copy(curve.getPointAt(1));
+            lookTarget.copy(gf.finalLookAt);
+            camera.lookAt(lookTarget);
+            syncAnglesFromLookTarget();
+            gf.active = false;
+            callbacksRef.current.onGuidedFlightComplete?.(gf.targetZoneId);
+          }
+        }
+      } else if (flightRef.current.active && (!hasManualInput || flightRef.current.isIsometric)) {
+        if (hasManualInput && viewModeRef.current === 'isometric') {
           flightRef.current.active = false;
+        } else {
+          const alpha = isSoftwareGl ? 0.94 : 1 - Math.exp(-7.2 * dt);
+          camera.position.lerp(flightRef.current.targetPos, alpha);
+          lookTarget.lerp(flightRef.current.targetLook, alpha);
+          camera.lookAt(lookTarget);
+          syncAnglesFromLookTarget();
+
+          if (
+            isSoftwareGl ||
+            (camera.position.distanceTo(flightRef.current.targetPos) < 0.22 &&
+              lookTarget.distanceTo(flightRef.current.targetLook) < 0.22)
+          ) {
+            camera.position.copy(flightRef.current.targetPos);
+            lookTarget.copy(flightRef.current.targetLook);
+            camera.lookAt(lookTarget);
+            syncAnglesFromLookTarget();
+            flightRef.current.active = false;
+          }
         }
       } else if (viewModeRef.current === 'drone') {
+        if (flightRef.current.active) flightRef.current.active = false;
         // Exact 120-second guided first-person drone tour: main entrance -> signs -> office interiors -> staff
         const splineDt = isSoftwareGl ? Math.min(rawDt, 0.45) : dt;
         if (droneJustEnteredRef.current) {
@@ -708,6 +836,20 @@ export function OfficeSceneCanvas({
           callbacksRef.current.onDroneProgress?.(droneTimeRef.current, sample.keyframeIndex);
         }
       } else if (viewModeRef.current === 'isometric') {
+        if (flightRef.current.active) flightRef.current.active = false;
+        const isoTurn =
+          (keys['KeyD'] || keys['ArrowRight'] || intent.right ? 1 : 0) -
+          (keys['KeyA'] || keys['ArrowLeft'] || intent.left ? 1 : 0);
+        const isoZoomDir =
+          (keys['KeyW'] || keys['ArrowUp'] || intent.forward ? 1 : 0) -
+          (keys['KeyS'] || keys['ArrowDown'] || intent.backward ? 1 : 0);
+        if (isoTurn !== 0) {
+          isoOrbitAngle += isoTurn * 1.15 * dt;
+        }
+        if (isoZoomDir !== 0) {
+          isoRadius = THREE.MathUtils.clamp(isoRadius - isoZoomDir * 12 * dt, 13, 56);
+          isoHeight = THREE.MathUtils.clamp(isoHeight - isoZoomDir * 8 * dt, 8, 42);
+        }
         const centerZ = 2.5;
         const targetX = Math.sin(isoOrbitAngle) * isoRadius;
         const targetZ = centerZ + Math.cos(isoOrbitAngle) * isoRadius;
@@ -718,6 +860,7 @@ export function OfficeSceneCanvas({
         lookTarget.set(0, 0.5, centerZ);
         camera.lookAt(lookTarget);
       } else {
+        if (flightRef.current.active) flightRef.current.active = false;
         // Walk mode
         const intent = movementIntentRef.current;
         const moveFwd =
@@ -768,6 +911,8 @@ export function OfficeSceneCanvas({
         );
         camera.updateProjectionMatrix();
       }
+
+      cameraPosRef.current.copy(camera.position);
 
       // Throttled HUD updates
       if (now - lastHudPoll > 140) {

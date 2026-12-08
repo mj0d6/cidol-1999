@@ -690,15 +690,15 @@ export function buildEmployeesAndDesks(textures: TextureLibrary): EmployeesBuild
     map: textures.screenDashboard,
     emissive: 0x2563eb,
     emissiveMap: textures.screenDashboard,
-    emissiveIntensity: 0.74,
-    roughness: 0.12,
+    emissiveIntensity: 0.96,
+    roughness: 0.1,
   });
   const staffScreenMat = new THREE.MeshStandardMaterial({
     map: textures.blueWaveScreen,
     emissive: 0x1d4ed8,
     emissiveMap: textures.blueWaveScreen,
-    emissiveIntensity: 0.8,
-    roughness: 0.12,
+    emissiveIntensity: 1.02,
+    roughness: 0.1,
   });
   const plantPotMat = new THREE.MeshStandardMaterial({ color: 0x28292b, roughness: 0.48 });
   const deskFoliageMat = new THREE.MeshStandardMaterial({
@@ -757,8 +757,8 @@ export function buildEmployeesAndDesks(textures: TextureLibrary): EmployeesBuild
     }),
     thobeMat: new THREE.MeshStandardMaterial({
       map: textures.suitCreamTwill,
-      color: 0xf6f2ec,
-      roughness: 0.84,
+      color: 0xf9f6f0,
+      roughness: 0.72,
     }),
     hijabDarkMat: new THREE.MeshStandardMaterial({
       map: textures.suitDarkTwill,
@@ -940,9 +940,20 @@ export function buildEmployeesAndDesks(textures: TextureLibrary): EmployeesBuild
         unit.add(seam);
       }
 
-      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.71, 0.62), whiteDeskMat);
+      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.71, 0.62), bronzeMetalMat);
       leftLeg.position.set(-0.68, 0.355, 0);
+      leftLeg.castShadow = true;
       unit.add(leftLeg);
+
+      const staffBlotter = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.008, 0.32), blotterMat);
+      staffBlotter.position.set(0.04, 0.756, -0.08);
+      unit.add(staffBlotter);
+
+      // Brushed dark office waste bin beside desk leg (matches video 00:12 & 00:16)
+      const bin = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.088, 0.28, 12), monitorBackMat);
+      bin.position.set(-0.84, 0.14, -0.2);
+      bin.castShadow = true;
+      unit.add(bin);
 
       // Sleek staff widescreen monitor offset left so staff member's face stays unobstructed
       const mStand = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.11, 0.045), bronzeMetalMat);
@@ -951,6 +962,7 @@ export function buildEmployeesAndDesks(textures: TextureLibrary): EmployeesBuild
       const mBody = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.29, 0.022), monitorBackMat);
       mBody.position.set(-0.35, 0.96, 0.15);
       mBody.rotation.y = 0.34;
+      mBody.castShadow = true;
       unit.add(mBody);
       const mScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.26), staffScreenMat);
       mScreen.rotation.y = Math.PI + 0.34;
@@ -1135,6 +1147,39 @@ export function buildEmployeesAndDesks(textures: TextureLibrary): EmployeesBuild
         { x: -7.25, z: 5.6 },
         { x: -7.25, z: 17.4 },
         { x: -4.5, z: 18.2 },
+      ],
+    },
+    // Main Entrance & Grand Concourse Saudi Executive Colleagues (matching video 00:01-00:04)
+    {
+      gender: 'male',
+      attire: 'thobe_shemagh',
+      speed: 1.15,
+      phaseOffset: 0.2,
+      path: [
+        { x: -0.78, z: 27.2 },
+        { x: -1.15, z: 23.0 },
+        { x: -2.92, z: 21.8 },
+        { x: -2.92, z: 18.6 },
+        { x: -7.25, z: 18.2 },
+        { x: -7.25, z: 22.2 },
+        { x: -2.92, z: 22.8 },
+        { x: -0.78, z: 27.2 },
+      ],
+    },
+    {
+      gender: 'male',
+      attire: 'thobe_shemagh',
+      speed: 1.15,
+      phaseOffset: 0.2,
+      path: [
+        { x: 0.78, z: 27.2 },
+        { x: 1.15, z: 23.0 },
+        { x: 7.25, z: 22.2 },
+        { x: 7.25, z: 18.2 },
+        { x: 2.55, z: 18.4 },
+        { x: 7.25, z: 19.2 },
+        { x: 7.25, z: 22.4 },
+        { x: 0.78, z: 27.2 },
       ],
     },
   ];

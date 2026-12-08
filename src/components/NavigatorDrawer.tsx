@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Building2, MapPin, Minus, Plus, Search, Users, X } from 'lucide-react';
+import { Building2, Download, MapPin, Minus, Plus, Search, Users, X } from 'lucide-react';
 import {
   DEPARTMENTS,
   EMPLOYEES,
@@ -8,6 +8,7 @@ import {
   type EmployeeSpec,
   type ZoneId,
 } from '../data/organization';
+import { buildCompleteVoiceManualMarkdown } from '../data/employeeVoiceManual';
 
 interface NavigatorDrawerProps {
   open: boolean;
@@ -182,6 +183,25 @@ export function NavigatorDrawer({
                   </option>
                 ))}
               </select>
+              <button
+                type="button"
+                onClick={() => {
+                  const md = buildCompleteVoiceManualMarkdown();
+                  const blob = new Blob([`\uFEFF${md}`], { type: 'text/markdown;charset=utf-8' });
+                  const url = URL.createObjectURL(blob);
+                  const link = document.createElement('a');
+                  link.href = url;
+                  link.download = 'نصوص-الموظفين-الصوتية-الكاملة.md';
+                  document.body.appendChild(link);
+                  link.click();
+                  document.body.removeChild(link);
+                  setTimeout(() => URL.revokeObjectURL(url), 1000);
+                }}
+                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-amber-600/15 hover:bg-amber-600/25 border border-amber-500/40 text-amber-300 text-xs font-medium transition-colors cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                <span>تحميل ملف النصوص الصوتية لجميع الموظفين (34)</span>
+              </button>
             </div>
 
             <div className="space-y-1.5">

@@ -7,6 +7,7 @@ import {
   getEmployeesByDepartment,
 } from '../data/organization';
 import {
+  buildGuidedDronePath,
   DESKS,
   DRONE_DURATION_SEC,
   DRONE_KEYFRAMES,
@@ -17,7 +18,9 @@ import {
   resolveMovementCollision,
   sampleDroneTimeline,
 } from './floorplan';
+import { matchVoiceNavigationTarget } from './voiceNavMatch';
 import { generateSimulatedReply, getInitialMessages, getSuggestedPrompts } from '../simulation/dialogue';
+import { buildCompleteVoiceManualMarkdown, resolveVoiceForEmployee } from '../data/employeeVoiceManual';
 
 test('Organization has exact name and zero forbidden branding', () => {
   assert.equal(ORGANIZATION_NAME, 'منظومة التحصيل الرقمي');
@@ -91,6 +94,12 @@ test('Marble corridors and all 9 glass pavilion doorways are walkable', () => {
   assert.equal(isPointWalkable(14.5, -7.5), true); // Financial
   assert.equal(isPointWalkable(13.0, 15.5), true); // Collections
 
+  // Front entrance plaza spawn (0, 30.8) and forward walk through main glass doors (z = 23.0)
+  assert.equal(isPointWalkable(0, 30.8), true);
+  assert.equal(isPointWalkable(0, 23.0), true);
+  const stepFwd = resolveMovementCollision(0, 30.8, 0, 29.8);
+  assert.equal(stepFwd.z, 29.8);
+
   // Solid back walls block walking through
   assert.equal(isPointWalkable(0, -15.5), false);
 });
@@ -147,5 +156,42 @@ test('Simulated dialogue generates tailored Arabic replies for all 34 employees'
 
     const screenReply = generateSimulatedReply(emp, prompts[2].query);
     assert.equal(screenReply.includes(emp.screenFocus), true);
+
+    assert.equal(init[0].text.includes('آمرني'), false);
+    assert.equal(init[0].text.includes('أخدمك'), false);
+    assert.equal(reply.includes('آمرني'), false);
+    assert.equal(reply.includes('أخدمك'), false);
+  }
+});
+
+test('Voice navigation matcher and guided drone path resolve Arabic department commands accurately', () => {
+  const legal = matchVoiceNavigationTarget('وديني إدارة المراجعة القانونية');
+  assert.equal(legal?.zoneId, 'legal');
+
+  const collections = matchVoiceNavigationTarget('خذني لقسم التحصيل');
+  assert.equal(collections?.zoneId, 'collections');
+
+  const ceo = matchVoiceNavigationTarget('ودني مكتب الرئيس التنفيذي');
+  assert.equal(ceo?.zoneId, 'ceo');
+
+  const path = buildGuidedDronePath({ x: 0, y: 2.25, z: 30.8 }, 'legal');
+  assert.ok(path.waypoints.length >= 4, 'Guided path should route around reception via corridors');
+  const lastPt = path.waypoints[path.waypoints.length - 1];
+  assert.equal(getZoneAtPosition(lastPt.x, lastPt.z), 'legal');
+});
+
+test('Complete voice manual covers all 34 employees, voices, instructions, and has zero forbidden branding', () => {
+  const manual = buildCompleteVoiceManualMarkdown();
+  assert.equal(manual.toLowerCase().includes('revans'), false);
+  for (const emp of EMPLOYEES) {
+    assert.ok(manual.includes(emp.id), `Missing employee id ${emp.id}`);
+    assert.ok(manual.includes(emp.firstName), `Missing employee name ${emp.firstName}`);
+    assert.ok(manual.includes(emp.title), `Missing employee title ${emp.title}`);
+    assert.ok(manual.includes(emp.greeting), `Missing employee greeting ${emp.id}`);
+    assert.ok(manual.includes(emp.screenFocus), `Missing screen focus ${emp.id}`);
+    assert.ok(manual.includes(resolveVoiceForEmployee(emp)), `Missing assigned voice ${emp.id}`);
+    for (const resp of emp.responsibilities) {
+      assert.ok(manual.includes(resp), `Missing responsibility for ${emp.id}`);
+    }
   }
 });

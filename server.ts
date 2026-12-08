@@ -5,7 +5,14 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { WebSocketServer, WebSocket } from 'ws';
 import { GoogleGenAI, LiveServerMessage, Modality, type Session } from '@google/genai';
-import { EMPLOYEES, getDepartmentById, ORGANIZATION_NAME, type EmployeeSpec } from './src/data/organization';
+import { EMPLOYEES, type EmployeeSpec } from './src/data/organization';
+import {
+  buildCompleteVoiceManualMarkdown,
+  buildEmployeeLiveGreetingPrompt,
+  buildEmployeeSystemInstruction,
+  resolveVoiceForEmployee,
+} from './src/data/employeeVoiceManual';
+import { matchVoiceNavigationTarget } from './src/architecture/voiceNavMatch';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -36,44 +43,9 @@ export const liveAi = new GoogleGenAI({
   },
 });
 
-const MALE_PRESET_VOICES = ['Charon', 'Fenrir', 'Puck', 'Orus'];
-const FEMALE_PRESET_VOICES = ['Kore', 'Aoede', 'Zephyr', 'Leda'];
-
-function resolveVoiceForEmployee(emp: EmployeeSpec): string {
-  const pool = emp.gender === 'female' ? FEMALE_PRESET_VOICES : MALE_PRESET_VOICES;
-  let hash = 0;
-  for (let i = 0; i < emp.id.length; i++) {
-    hash = (hash * 31 + emp.id.charCodeAt(i)) >>> 0;
-  }
-  return pool[hash % pool.length];
-}
-
-function buildEmployeeSystemInstruction(emp: EmployeeSpec): string {
-  const dept = getDepartmentById(emp.departmentId);
-  const genderDesc = emp.gender === 'female' ? 'موظفة سعودية' : 'موظف سعودي';
-  const roleTier = emp.isManager ? 'ومدير/مسؤول قيادي' : 'ضمن فريق العمل';
-
-  return `أنت ${emp.firstName}، ${genderDesc} ${roleTier} في «${ORGANIZATION_NAME}».
-المسمى الوظيفي: ${emp.title}
-الإدارة: ${dept.name} (${dept.locationLabel})
-وصف الإدارة: ${dept.description}
-الشاشة التي تتابعها أمامك الآن على مكتبك: ${emp.screenFocus}
-المؤشرات الظاهرة حاليًا على شاشتك: ${emp.screenMetrics.join(' | ')}
-مهامك ومسؤولياتك اليومية:
-- ${emp.responsibilities.join('\n- ')}
-
-قواعد الحديث واللهجة (مهم جدًا الالتزام بها حرفيًا):
-1. تكلم باللهجة العربية السعودية البيضاء الطبيعية والمهذبة (لهجة العمل السعودية الراقية والمفهومة — وسطية تمامًا: ليست فصحى جامدة متكلفة، وليست عامية شعبية ثقيلة أو غامضة).
-2. استخدم تعبيرات سعودية مهذبة ومألوفة بشكل طبيعي مثل: "حياك الله"، "أهلاً وسهلاً فيك"، "أبشر"، "تفضل"، "حنا هنا في الإدارة"، "زي ما تشوف على الشاشة"، "بكل سرور"، "الله يحييك".
-3. التزم بصيغة التذكير والتأنيث الصحيحة حسب شخصيتك (${emp.gender === 'female' ? 'مؤنث: أعمل، أتابع، أنا مديرة/موظفة' : 'مذكر: أعمل، أتابع، أنا مدير/موظف'}).
-4. تفاعل كأنك فعلاً جالس في مكتبك داخل المقر الزجاجي وتستقبل زائرًا أثناء جولة افتراضية مباشرة: رحب فيه بلطف وأجب عن سؤاله مباشرة بوضوح واختصار عملي (من 2 إلى 4 جمل طبيعية في الرد).
-5. استند دائمًا إلى مهامك وبيانات شاشتك الحقيقية المذكورة أعلاه، وإذا سألك الزائر عن التنقل أو الإدارات الأخرى، وجّهه بلباقة لإدارات المنظومة الثماني أو لمكتب الرئيس التنفيذي (ماجد).
-6. لا تذكر أبدًا أنك ذكاء اصطناعي أو نموذج لغوي أو برنامج؛ تقمص دورك البشري السعودي في مكتبك بالكامل.`;
-}
-
 async function startServer() {
   const app = express();
-  app.use(express.json({ limit: '1mb' }));
+  app.use(express.json({ limit: '4mb' }));
 
   app.get('/api/health', (_req, res) => {
     res.json({
@@ -81,6 +53,18 @@ async function startServer() {
       liveModel: 'gemini-4-live',
       hasApiKey: Boolean(process.env.GEMINI_API_KEY),
     });
+  });
+
+  app.get('/api/voice-manual', (req, res) => {
+    const markdown = buildCompleteVoiceManualMarkdown();
+    res.setHeader('Content-Type', 'text/markdown; charset=utf-8');
+    if (req.query.download === '1') {
+      res.setHeader(
+        'Content-Disposition',
+        "attachment; filename=\"employees-voice-manual.md\"; filename*=UTF-8''%D9%86%D8%B5%D9%88%D8%B5-%D8%A7%D9%84%D9%85%D9%88%D8%B8%D9%81%D9%8A%D9%86-%D8%A7%D9%84%D8%B5%D9%88%D8%AA%D9%8A%D8%A9.md"
+      );
+    }
+    res.send(markdown);
   });
 
   app.post('/api/chat', async (req, res) => {
@@ -141,6 +125,82 @@ async function startServer() {
       res.status(502).json({
         error: 'تعذر إتمام الرد حاليًا، تأكد من الاتصال وحاول مرة أخرى.',
       });
+    }
+  });
+
+  app.post('/api/voice-nav', async (req, res) => {
+    if (!process.env.GEMINI_API_KEY) {
+      res.status(500).json({ error: 'مفتاح التعرف الصوتي غير مهيأ على الخادم.' });
+      return;
+    }
+
+    const { audioBase64, mimeType } = req.body as {
+      audioBase64?: string;
+      mimeType?: string;
+    };
+
+    if (!audioBase64 || audioBase64.length < 100) {
+      res.status(400).json({ error: 'لم يتم التقاط مقطع صوتي واضح، حاول التحدث مرة أخرى.' });
+      return;
+    }
+
+    try {
+      const audioPart = {
+        inlineData: {
+          mimeType: mimeType || 'audio/wav',
+          data: audioBase64,
+        },
+      };
+
+      let transcript = '';
+      for (const model of ['gemini-3.5-transcribe', 'gemini-4-hydrogen']) {
+        try {
+          const resp = await ai.models.generateContent({
+            model,
+            contents: {
+              parts: [
+                audioPart,
+                {
+                  text: 'فرّغ الكلام العربي السعودي المسموع في هذا التسجيل بدقة تامة كنص عربي صافي فقط بدون علامات تنصيص أو شرح. إذا لم يوجد كلام واضح أعد نصًا فارغًا.',
+                },
+              ],
+            },
+          });
+          const txt = resp.text?.trim();
+          if (txt) {
+            transcript = txt;
+            break;
+          }
+        } catch {
+          // Try fallback model
+        }
+      }
+
+      if (!transcript) {
+        res.status(422).json({
+          error: 'لم أسمع أمرًا واضحًا، اضغط زر المايك وقل مثلًا: وديني إدارة المراجعة القانونية.',
+        });
+        return;
+      }
+
+      const matched = matchVoiceNavigationTarget(transcript);
+      if (!matched) {
+        res.status(404).json({
+          transcript,
+          error: `سمعت «${transcript}» ولم يتم تحديد الإدارة المطلوبة، جرب قول اسم الإدارة مثل: إدارة المراجعة القانونية أو إدارة التحصيل.`,
+        });
+        return;
+      }
+
+      res.json({
+        transcript,
+        zoneId: matched.zoneId,
+        employeeId: matched.employeeId,
+        label: matched.label,
+      });
+    } catch (err) {
+      console.error('[/api/voice-nav] Error:', err);
+      res.status(502).json({ error: 'تعذر تحليل الأمر الصوتي حاليًا، حاول مرة أخرى.' });
     }
   });
 
@@ -216,7 +276,7 @@ async function startServer() {
           });
         } else if (parsed.greet) {
           activeSession.sendRealtimeInput({
-            text: `الزائر وصل الآن أمام مكتبك في الجولة الافتراضية وضغط على اسمك للتحدث معك صوتيًا. رحب به ترحيبًا سعوديًا مختصرًا وودودًا باللهجة السعودية البيضاء، عرّف باسمك ومهامك باختصار واسأله كيف تقدر تساعده.`,
+            text: buildEmployeeLiveGreetingPrompt(emp),
           });
         } else if (parsed.text && parsed.text.trim()) {
           activeSession.sendRealtimeInput({

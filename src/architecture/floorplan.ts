@@ -901,7 +901,7 @@ function pointToSegmentDistSq(
 }
 
 export function isPointWalkable(x: number, z: number, radius = 0.42): boolean {
-  if (x < -24.5 || x > 24.5 || z < -20.5 || z > 29.0) return false;
+  if (x < -24.5 || x > 24.5 || z < -20.5 || z > 33.5) return false;
 
   for (const w of WALL_SEGMENTS) {
     const minDist = radius + w.thickness * 0.5;
@@ -949,6 +949,9 @@ export function resolveMovementCollision(
   if (isPointWalkable(fromX, toZ, radius)) {
     return { x: fromX, z: toZ };
   }
+  if (!isPointWalkable(fromX, fromZ, radius) && isPointWalkable(toX, toZ, 0.16)) {
+    return { x: toX, z: toZ };
+  }
   return { x: fromX, z: fromZ };
 }
 
@@ -966,3 +969,141 @@ export function getZoneAtPosition(x: number, z: number): ZoneId {
 export function getRoomById(id: ZoneId): RoomPlacement {
   return ROOMS.find((r) => r.id === id) ?? ROOMS[0];
 }
+
+export interface GuidedDronePath {
+  waypoints: Array<{ x: number; y: number; z: number }>;
+  finalLookAt: { x: number; y: number; z: number };
+  durationSec: number;
+}
+
+function getDoorCenterX(room: RoomPlacement): number {
+  if (room.id === 'collections') return 13.0;
+  return (room.bounds.minX + room.bounds.maxX) / 2;
+}
+
+function getRowCorridorZ(room: RoomPlacement): number {
+  if (room.id === 'atrium') return 18.2;
+  return room.bounds.maxZ + 1.85;
+}
+
+export function buildGuidedDronePath(
+  from: { x: number; y: number; z: number },
+  targetZoneId: ZoneId,
+  overrideDestination?: {
+    pos: { x: number; y: number; z: number };
+    lookAt: { x: number; y: number; z: number };
+  }
+): GuidedDronePath {
+  const targetRoom = getRoomById(targetZoneId);
+  const startZoneId = getZoneAtPosition(from.x, from.z);
+  const rawPoints: Array<{ x: number; y: number; z: number }> = [];
+
+  const pushUnique = (pt: { x: number; y: number; z: number }) => {
+    const prev = rawPoints[rawPoints.length - 1];
+    if (!prev || Math.hypot(pt.x - prev.x, pt.y - prev.y, pt.z - prev.z) > 0.55) {
+      rawPoints.push(pt);
+    }
+  };
+
+  const startY = Math.max(1.65, Math.min(from.y, 4.2));
+  pushUnique({ x: from.x, y: startY, z: from.z });
+
+  // If starting from elevated aerial/isometric height, transition smoothly down toward corridor level
+  if (from.y > 5.0) {
+    pushUnique({
+      x: from.x * 0.45,
+      y: 2.8,
+      z: Math.max(-6, Math.min(18.5, from.z * 0.6)),
+    });
+  }
+
+  let curX = from.x;
+  let curCorridorZ = 17.35;
+
+  // 1. Exit current pavilion cleanly through its open doorway if inside one
+  if (startZoneId !== 'atrium' && startZoneId !== targetZoneId) {
+    const startRoom = getRoomById(startZoneId);
+    const sDoorX = getDoorCenterX(startRoom);
+    curCorridorZ = getRowCorridorZ(startRoom);
+    pushUnique({ x: sDoorX, y: 1.78, z: startRoom.bounds.maxZ });
+    pushUnique({ x: sDoorX, y: 1.92, z: curCorridorZ });
+    curX = sDoorX;
+  } else if (startZoneId === 'atrium') {
+    // If outside reception / main entrance, pass smoothly around reception via turnstile corridor x = ±7.25
+    if (from.z > 19.3) {
+      const turnstileX = from.x >= 0 ? 7.25 : -7.25;
+      pushUnique({ x: turnstileX, y: 1.9, z: 22.6 });
+      pushUnique({ x: turnstileX, y: 1.94, z: 18.8 });
+      curX = turnstileX;
+      curCorridorZ = 17.35;
+    } else if (from.z < -4.5) {
+      curCorridorZ = -5.65;
+    } else if (from.z < 6.8) {
+      curCorridorZ = 5.85;
+    } else {
+      curCorridorZ = 17.35;
+    }
+  }
+
+  const destPos = overrideDestination?.pos ?? targetRoom.cameraView.pos;
+  const destLook = overrideDestination?.lookAt ?? targetRoom.cameraView.lookAt;
+
+  if (targetZoneId === 'atrium') {
+    const aisleX = curX >= 0 ? 7.25 : -7.25;
+    if (Math.abs(curCorridorZ - 17.35) > 0.6) {
+      pushUnique({ x: aisleX, y: 1.94, z: curCorridorZ });
+      pushUnique({ x: aisleX, y: 1.94, z: 17.35 });
+    }
+    pushUnique({ x: aisleX, y: 1.85, z: 18.8 });
+    pushUnique({ x: destPos.x, y: destPos.y, z: destPos.z });
+  } else {
+    const tDoorX = getDoorCenterX(targetRoom);
+    const tCorridorZ = getRowCorridorZ(targetRoom);
+
+    if (startZoneId !== targetZoneId) {
+      // Navigate via central marble corridor grid without cutting through glass pavilions
+      const needCrossRow = Math.abs(curCorridorZ - tCorridorZ) > 0.6;
+      const needCrossSpan = Math.abs(curX - tDoorX) > 6.0;
+
+      if (needCrossRow || needCrossSpan) {
+        const aisleLeft = -7.25;
+        const aisleRight = 7.25;
+        const costLeft = Math.abs(curX - aisleLeft) + Math.abs(tDoorX - aisleLeft);
+        const costRight = Math.abs(curX - aisleRight) + Math.abs(tDoorX - aisleRight);
+        const chosenAisle = costLeft <= costRight ? aisleLeft : aisleRight;
+
+        pushUnique({ x: chosenAisle, y: 1.95, z: curCorridorZ });
+        if (needCrossRow) {
+          pushUnique({ x: chosenAisle, y: 1.96, z: tCorridorZ });
+        }
+      }
+
+      // Approach directly in front of the department's obsidian & gold signboard, then glide inside
+      pushUnique({ x: tDoorX, y: 1.92, z: tCorridorZ });
+      pushUnique({ x: tDoorX, y: 1.78, z: targetRoom.bounds.maxZ });
+    }
+
+    pushUnique({ x: destPos.x, y: destPos.y, z: destPos.z });
+  }
+
+  // Ensure CatmullRomCurve3 always has >= 2 distinct points
+  if (rawPoints.length < 2) {
+    rawPoints.push({ x: destPos.x, y: destPos.y, z: destPos.z });
+  }
+
+  let totalLen = 0;
+  for (let i = 1; i < rawPoints.length; i++) {
+    const a = rawPoints[i - 1];
+    const b = rawPoints[i];
+    totalLen += Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
+  }
+
+  const durationSec = Math.max(1.8, Math.min(6.4, totalLen / 5.4));
+
+  return {
+    waypoints: rawPoints,
+    finalLookAt: { ...destLook },
+    durationSec,
+  };
+}
+

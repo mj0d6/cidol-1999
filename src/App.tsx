@@ -8,8 +8,10 @@ import {
   Compass,
   Film,
   Layers,
+  Loader2,
   Map as MapIcon,
   MessageSquare,
+  Mic,
   Minus,
   Pause,
   Play,
@@ -21,6 +23,7 @@ import {
 import { DRONE_DURATION_SEC, DRONE_KEYFRAMES } from './architecture/floorplan';
 import { EmployeeDialogueDrawer } from './components/EmployeeDialogueDrawer';
 import { NavigatorDrawer } from './components/NavigatorDrawer';
+import { useVoiceNavigation, type VoiceNavResult } from './hooks/useVoiceNavigation';
 import {
   TOTAL_EMPLOYEES,
   type EmployeeSpec,
@@ -64,6 +67,8 @@ export default function App() {
 
   const padRef = useRef<HTMLDivElement | null>(null);
   const padDraggingRef = useRef<boolean>(false);
+  const padDownAtRef = useRef<number>(0);
+  const tapTimerRef = useRef<number | null>(null);
 
   const movementIntentRef = useRef<MovementIntent>({
     forward: false,
@@ -87,6 +92,10 @@ export default function App() {
   }, [isAutostart, issueTarget]);
 
   const clearMovementIntent = useCallback(() => {
+    if (tapTimerRef.current !== null) {
+      window.clearTimeout(tapTimerRef.current);
+      tapTimerRef.current = null;
+    }
     movementIntentRef.current.forward = false;
     movementIntentRef.current.backward = false;
     movementIntentRef.current.left = false;
@@ -94,8 +103,22 @@ export default function App() {
     setPadOffset({ x: 0, y: 0 });
   }, []);
 
+  useEffect(() => {
+    const onBlur = () => {
+      padDraggingRef.current = false;
+      clearMovementIntent();
+    };
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('blur', onBlur);
+      if (tapTimerRef.current !== null) {
+        window.clearTimeout(tapTimerRef.current);
+      }
+    };
+  }, [clearMovementIntent]);
+
   const ensureWalkModeForPad = useCallback(() => {
-    if (viewMode !== 'walk') {
+    if (viewMode === 'drone') {
       setDronePlaying(false);
       setViewMode('walk');
     }
@@ -127,9 +150,27 @@ export default function App() {
     setDronePlaying(false);
     setViewMode('walk');
     setActiveZoneId(zoneId);
-    issueTarget({ kind: 'zone', zoneId });
+    issueTarget({ kind: 'guided_zone', zoneId });
     setDrawerOpen(false);
   };
+
+  const handleVoiceNavigate = useCallback(
+    (result: VoiceNavResult) => {
+      setSelectedEmployee(null);
+      setDronePlaying(false);
+      setViewMode('walk');
+      setDrawerOpen(false);
+      setActiveZoneId(result.zoneId);
+      issueTarget({
+        kind: 'guided_zone',
+        zoneId: result.zoneId,
+        employeeId: result.employeeId,
+      });
+    },
+    [issueTarget]
+  );
+
+  const voiceNav = useVoiceNavigation(handleVoiceNavigate);
 
   const handleSelectEmployee = useCallback(
     (emp: EmployeeSpec) => {
@@ -155,6 +196,10 @@ export default function App() {
   const updatePadFromPointer = (clientX: number, clientY: number) => {
     const el = padRef.current;
     if (!el) return;
+    if (tapTimerRef.current !== null) {
+      window.clearTimeout(tapTimerRef.current);
+      tapTimerRef.current = null;
+    }
     const rect = el.getBoundingClientRect();
     const cx = rect.left + rect.width / 2;
     const cy = rect.top + rect.height / 2;
@@ -165,30 +210,44 @@ export default function App() {
     const scale = dist > maxR && dist > 0 ? maxR / dist : 1;
     setPadOffset({ x: dx * scale, y: dy * scale });
 
-    const threshold = 7;
+    const threshold = 5;
     movementIntentRef.current.forward = dy < -threshold;
     movementIntentRef.current.backward = dy > threshold;
     movementIntentRef.current.right = dx > threshold;
     movementIntentRef.current.left = dx < -threshold;
   };
 
-  const bindDirectionButton = (dir: keyof MovementIntent, ox: number, oy: number) => ({
-    onPointerDown: (e: React.PointerEvent) => {
-      e.stopPropagation();
-      ensureWalkModeForPad();
-      movementIntentRef.current[dir] = true;
-      setPadOffset({ x: ox, y: oy });
-    },
-    onPointerUp: (e: React.PointerEvent) => {
-      e.stopPropagation();
-      clearMovementIntent();
-    },
-    onPointerLeave: () => {
+  const triggerStepPulse = (dir: keyof MovementIntent, ox: number, oy: number) => {
+    ensureWalkModeForPad();
+    if (tapTimerRef.current !== null) {
+      window.clearTimeout(tapTimerRef.current);
+    }
+    movementIntentRef.current.forward = dir === 'forward';
+    movementIntentRef.current.backward = dir === 'backward';
+    movementIntentRef.current.left = dir === 'left';
+    movementIntentRef.current.right = dir === 'right';
+    setPadOffset({ x: ox, y: oy });
+    tapTimerRef.current = window.setTimeout(() => {
+      tapTimerRef.current = null;
       if (!padDraggingRef.current) {
         clearMovementIntent();
       }
+    }, 240);
+  };
+
+  const bindDirectionButton = (dir: keyof MovementIntent, ox: number, oy: number) => ({
+    onPointerDown: () => {
+      ensureWalkModeForPad();
+      movementIntentRef.current.forward = dir === 'forward';
+      movementIntentRef.current.backward = dir === 'backward';
+      movementIntentRef.current.left = dir === 'left';
+      movementIntentRef.current.right = dir === 'right';
+      setPadOffset({ x: ox, y: oy });
     },
-    onPointerCancel: () => clearMovementIntent(),
+    onClick: () => {
+      if (performance.now() - padDownAtRef.current > 180) return;
+      triggerStepPulse(dir, ox, oy);
+    },
   });
 
   const currentKeyframe = DRONE_KEYFRAMES[droneIndex % DRONE_KEYFRAMES.length];
@@ -247,6 +306,22 @@ export default function App() {
         </div>
       )}
 
+      {/* Voice Navigation Live Status Callout */}
+      {voiceNav.feedback && (
+        <div
+          className={`fixed top-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-xl border shadow-xl text-xs font-semibold text-center max-w-[min(90vw,440px)] ${
+            voiceNav.state === 'error'
+              ? 'bg-rose-950/90 border-rose-500/70 text-rose-100'
+              : voiceNav.state === 'listening'
+                ? 'bg-emerald-950/90 border-emerald-400/80 text-emerald-100'
+                : 'bg-white/90 border-amber-500/70 text-stone-900'
+          }`}
+          data-testid="voice-nav-status"
+        >
+          {voiceNav.feedback}
+        </div>
+      )}
+
       {/* Drawers */}
       <NavigatorDrawer
         open={drawerOpen}
@@ -262,34 +337,58 @@ export default function App() {
         onClose={() => setSelectedEmployee(null)}
       />
 
-      {/* Bottom Translucent White Control Box + Side Map Zoom (+/-) & Circular Mouse Pad */}
+      {/* Bottom Translucent White Control Box + Side Map Zoom (+/-), Mic Voice Nav & Circular Mouse Pad */}
       <div className="fixed bottom-3 inset-x-3 z-20 flex items-end justify-center gap-2.5 pointer-events-none">
         {!drawerOpen && (
           <div className="pointer-events-auto shrink-0 flex flex-col items-center gap-2">
-            {/* + / - Map Zoom Controls */}
-            <div
-              role="group"
-              aria-label="أزرار تكبير وتصغير الخريطة"
-              data-testid="map-zoom-controls"
-              className="flex flex-col items-center rounded-full bg-white/75 border-2 border-white shadow-xl overflow-hidden divide-y divide-stone-300/70"
-            >
+            {/* + / - Map Zoom Controls & Compact Voice Navigation Mic Button */}
+            <div className="flex items-end gap-1.5">
+              <div
+                role="group"
+                aria-label="أزرار تكبير وتصغير الخريطة"
+                data-testid="map-zoom-controls"
+                className="flex flex-col items-center rounded-full bg-white/75 border-2 border-white shadow-xl overflow-hidden divide-y divide-stone-300/70"
+              >
+                <button
+                  type="button"
+                  aria-label="تكبير الخريطة"
+                  data-testid="map-zoom-in"
+                  onClick={() => setZoomRequest({ id: Date.now() + Math.random(), delta: 1 })}
+                  className="w-9 h-9 flex items-center justify-center text-stone-700 hover:text-stone-950 hover:bg-white/90 transition-colors cursor-pointer"
+                >
+                  <Plus className="w-4 h-4 stroke-[2.5]" />
+                </button>
+                <button
+                  type="button"
+                  aria-label="تصغير الخريطة"
+                  data-testid="map-zoom-out"
+                  onClick={() => setZoomRequest({ id: Date.now() + Math.random(), delta: -1 })}
+                  className="w-9 h-9 flex items-center justify-center text-stone-700 hover:text-stone-950 hover:bg-white/90 transition-colors cursor-pointer"
+                >
+                  <Minus className="w-4 h-4 stroke-[2.5]" />
+                </button>
+              </div>
+
               <button
                 type="button"
-                aria-label="تكبير الخريطة"
-                data-testid="map-zoom-in"
-                onClick={() => setZoomRequest({ id: Date.now() + Math.random(), delta: 1 })}
-                className="w-9 h-9 flex items-center justify-center text-stone-700 hover:text-stone-950 hover:bg-white/90 transition-colors cursor-pointer"
+                onClick={voiceNav.toggleVoiceNav}
+                disabled={voiceNav.state === 'processing'}
+                aria-label="التنقل الصوتي السريع إلى أي إدارة"
+                title="اضغط وتحدث مثلاً: وديني إدارة المراجعة القانونية"
+                data-testid="voice-nav-mic"
+                className={`w-9 h-9 rounded-full border-2 shadow-xl flex items-center justify-center transition-all cursor-pointer ${
+                  voiceNav.state === 'listening'
+                    ? 'bg-rose-500 border-white text-white animate-pulse scale-105'
+                    : voiceNav.state === 'processing'
+                      ? 'bg-amber-500 border-white text-stone-950'
+                      : 'bg-white/80 hover:bg-white border-white text-stone-700 hover:text-amber-700'
+                }`}
               >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-              </button>
-              <button
-                type="button"
-                aria-label="تصغير الخريطة"
-                data-testid="map-zoom-out"
-                onClick={() => setZoomRequest({ id: Date.now() + Math.random(), delta: -1 })}
-                className="w-9 h-9 flex items-center justify-center text-stone-700 hover:text-stone-950 hover:bg-white/90 transition-colors cursor-pointer"
-              >
-                <Minus className="w-4 h-4 stroke-[2.5]" />
+                {voiceNav.state === 'processing' ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Mic className="w-4 h-4 stroke-[2.3]" />
+                )}
               </button>
             </div>
 
@@ -301,17 +400,38 @@ export default function App() {
               data-testid="mouse-nav-pad"
               onPointerDown={(e) => {
                 padDraggingRef.current = true;
+                padDownAtRef.current = performance.now();
                 ensureWalkModeForPad();
-                (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+                try {
+                  (e.currentTarget as HTMLDivElement).setPointerCapture(e.pointerId);
+                } catch {
+                  // Ignore if pointer capture is unsupported
+                }
                 updatePadFromPointer(e.clientX, e.clientY);
               }}
               onPointerMove={(e) => {
                 if (!padDraggingRef.current) return;
                 updatePadFromPointer(e.clientX, e.clientY);
               }}
-              onPointerUp={() => {
+              onPointerUp={(e) => {
                 padDraggingRef.current = false;
-                clearMovementIntent();
+                try {
+                  if ((e.currentTarget as HTMLDivElement).hasPointerCapture(e.pointerId)) {
+                    (e.currentTarget as HTMLDivElement).releasePointerCapture(e.pointerId);
+                  }
+                } catch {
+                  // Ignore
+                }
+                const heldMs = performance.now() - padDownAtRef.current;
+                if (heldMs < 180) {
+                  if (tapTimerRef.current !== null) window.clearTimeout(tapTimerRef.current);
+                  tapTimerRef.current = window.setTimeout(() => {
+                    tapTimerRef.current = null;
+                    if (!padDraggingRef.current) clearMovementIntent();
+                  }, 220);
+                } else {
+                  clearMovementIntent();
+                }
               }}
               onPointerCancel={() => {
                 padDraggingRef.current = false;

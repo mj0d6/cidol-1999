@@ -44,6 +44,9 @@ export interface TextureLibrary {
   transomSigns: Record<string, THREE.CanvasTexture>;
   wallIcons: Record<string, THREE.CanvasTexture>;
   doorPlaques: Record<string, THREE.CanvasTexture>;
+  sideTransomSigns: Record<string, THREE.CanvasTexture>;
+  turnstileArrow: THREE.CanvasTexture;
+  travertineNiche: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -122,35 +125,35 @@ function buildMarblePair(anisotropy: number, repeat: number): {
   const [rc, rctx] = makeCanvas(size, size);
   const rand = seededRand(90210);
 
-  // Warm luxury Crema-Calacatta architectural marble matching all 9 reference images
+  // Warm luxury Crema-Calacatta architectural marble matching all reference photos & video
   const bg = ctx.createLinearGradient(0, 0, size, size);
-  bg.addColorStop(0, '#ddd0be');
-  bg.addColorStop(0.5, '#e7dccb');
-  bg.addColorStop(1, '#d3c4ae');
+  bg.addColorStop(0, '#e6dac8');
+  bg.addColorStop(0.45, '#efe6d8');
+  bg.addColorStop(1, '#dcccb6');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, size, size);
 
-  rctx.fillStyle = '#121212'; // High gloss mirror sheen across marble slabs
+  rctx.fillStyle = '#181818'; // High gloss mirror sheen across marble slabs
   rctx.fillRect(0, 0, size, size);
 
-  for (let i = 0; i < 52; i++) {
+  for (let i = 0; i < 64; i++) {
     const x = rand() * size;
     const y = rand() * size;
-    const r = 70 + rand() * 170;
+    const r = 70 + rand() * 175;
     const g = ctx.createRadialGradient(x, y, 4, x, y, r);
-    g.addColorStop(0, rand() > 0.45 ? 'rgba(176, 150, 120, 0.24)' : 'rgba(250, 244, 236, 0.24)');
-    g.addColorStop(1, 'rgba(218, 206, 190, 0)');
+    g.addColorStop(0, rand() > 0.45 ? 'rgba(178, 150, 118, 0.22)' : 'rgba(252, 247, 240, 0.24)');
+    g.addColorStop(1, 'rgba(224, 212, 196, 0)');
     ctx.fillStyle = g;
     ctx.fillRect(x - r, y - r, r * 2, r * 2);
 
     const rg = rctx.createRadialGradient(x, y, 4, x, y, r);
-    rg.addColorStop(0, 'rgba(38, 38, 38, 0.3)');
-    rg.addColorStop(1, 'rgba(18, 18, 18, 0)');
+    rg.addColorStop(0, 'rgba(44, 44, 44, 0.26)');
+    rg.addColorStop(1, 'rgba(20, 20, 20, 0)');
     rctx.fillStyle = rg;
     rctx.fillRect(x - r, y - r, r * 2, r * 2);
   }
 
-  for (let i = 0; i < 38; i++) {
+  for (let i = 0; i < 42; i++) {
     const sx = rand() * size;
     const sy = rand() * size;
     const ang = rand() * Math.PI * 2;
@@ -161,19 +164,19 @@ function buildMarblePair(anisotropy: number, repeat: number): {
       sx,
       sy,
       ang,
-      22,
-      isGold ? 'rgba(168, 122, 66, 0.44)' : 'rgba(116, 104, 92, 0.36)',
-      isGold ? 2.5 : 1.7
+      24,
+      isGold ? 'rgba(174, 128, 72, 0.42)' : 'rgba(122, 108, 94, 0.32)',
+      isGold ? 2.4 : 1.5
     );
-    drawVein(ctx, rand, sx + 4, sy + 2, ang + 0.14, 15, 'rgba(84, 74, 64, 0.18)', 0.9);
-    drawVein(rctx, rand, sx, sy, ang, 18, 'rgba(70, 70, 70, 0.42)', 2.0);
+    drawVein(ctx, rand, sx + 4, sy + 2, ang + 0.14, 15, 'rgba(88, 76, 66, 0.16)', 0.9);
+    drawVein(rctx, rand, sx, sy, ang, 18, 'rgba(64, 64, 64, 0.36)', 1.8);
   }
 
-  // Subtle polished architectural slab joint lines
-  ctx.strokeStyle = 'rgba(114, 98, 82, 0.46)';
-  ctx.lineWidth = 2;
-  rctx.strokeStyle = '#626262';
-  rctx.lineWidth = 3;
+  // Subtle rectified architectural slab grout seams (crisp hairline joints)
+  ctx.strokeStyle = 'rgba(124, 108, 90, 0.28)';
+  ctx.lineWidth = 1.5;
+  rctx.strokeStyle = '#4e4e4e';
+  rctx.lineWidth = 2;
   for (let p = 0; p <= size; p += size / 2) {
     ctx.beginPath();
     ctx.moveTo(p, 0);
@@ -353,18 +356,18 @@ function buildCeilingVrayTexture(anisotropy: number): THREE.CanvasTexture {
 function buildWoodWalnutTexture(anisotropy: number): THREE.CanvasTexture {
   const [c, ctx] = makeCanvas(512, 512);
   const rand = seededRand(7721);
-  // Rich deep luxury espresso-walnut (matching 13d170f5 / 467758dc / 6a0e9bff)
+  // Rich deep luxury espresso-walnut matching pavilion canopies & desks in reference video
   const bg = ctx.createLinearGradient(0, 0, 512, 0);
-  bg.addColorStop(0, '#6a462b');
-  bg.addColorStop(0.5, '#7c5335');
-  bg.addColorStop(1, '#5e3c23');
+  bg.addColorStop(0, '#5a3a22');
+  bg.addColorStop(0.5, '#6e492c');
+  bg.addColorStop(1, '#4f321c');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 512, 512);
 
-  for (let i = 0; i < 220; i++) {
+  for (let i = 0; i < 240; i++) {
     const y = rand() * 512;
-    ctx.strokeStyle = i % 2 === 0 ? 'rgba(42, 24, 12, 0.42)' : 'rgba(162, 114, 72, 0.28)';
-    ctx.lineWidth = 1.0 + rand() * 3.4;
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(34, 18, 9, 0.45)' : 'rgba(154, 106, 66, 0.28)';
+    ctx.lineWidth = 1.0 + rand() * 3.2;
     ctx.beginPath();
     ctx.moveTo(0, y);
     ctx.bezierCurveTo(170, y + (rand() - 0.5) * 14, 340, y + (rand() - 0.5) * 14, 512, y);
@@ -379,15 +382,15 @@ function buildVerticalFlutedWalnutTexture(anisotropy: number): THREE.CanvasTextu
   const rand = seededRand(8834);
 
   const bg = ctx.createLinearGradient(0, 0, 512, 0);
-  bg.addColorStop(0, '#5f3d24');
-  bg.addColorStop(0.5, '#764e31');
-  bg.addColorStop(1, '#583720');
+  bg.addColorStop(0, '#52341e');
+  bg.addColorStop(0.5, '#684327');
+  bg.addColorStop(1, '#4a2e19');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, 512, 512);
 
-  for (let i = 0; i < 240; i++) {
+  for (let i = 0; i < 250; i++) {
     const x = rand() * 512;
-    ctx.strokeStyle = i % 2 === 0 ? 'rgba(38, 22, 11, 0.38)' : 'rgba(156, 108, 68, 0.25)';
+    ctx.strokeStyle = i % 2 === 0 ? 'rgba(32, 18, 9, 0.42)' : 'rgba(148, 100, 62, 0.26)';
     ctx.lineWidth = 1.0 + rand() * 3.0;
     ctx.beginPath();
     ctx.moveTo(x, 0);
@@ -1590,6 +1593,92 @@ function buildContactShadowTexture(anisotropy: number): THREE.CanvasTexture {
   return makeTexture(c, anisotropy, true);
 }
 
+// Glowing emerald-green arrow display on speed-gate turnstile fronts (matches reference video 00:06-00:11)
+function buildTurnstileArrowTexture(anisotropy: number): THREE.CanvasTexture {
+  const [c, ctx] = makeCanvas(128, 128);
+  ctx.fillStyle = '#0e1114';
+  ctx.fillRect(0, 0, 128, 128);
+
+  ctx.strokeStyle = '#334155';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(4, 4, 120, 120);
+
+  ctx.save();
+  ctx.strokeStyle = '#4ade80';
+  ctx.shadowColor = 'rgba(34, 197, 94, 0.95)';
+  ctx.shadowBlur = 18;
+  ctx.lineWidth = 10;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // Left-pointing access arrow inside dark glass bezel
+  ctx.beginPath();
+  ctx.moveTo(92, 64);
+  ctx.lineTo(36, 64);
+  ctx.moveTo(58, 40);
+  ctx.lineTo(34, 64);
+  ctx.lineTo(58, 88);
+  ctx.stroke();
+  ctx.restore();
+
+  return makeTexture(c, anisotropy, true);
+}
+
+// Backlit monumental travertine focal niche wall with soft LED top-down wash (video 00:07-00:09)
+function buildTravertineNicheTexture(anisotropy: number): THREE.CanvasTexture {
+  const w = 1024;
+  const h = 1024;
+  const [c, ctx] = makeCanvas(w, h);
+  const rand = seededRand(64219);
+
+  const bg = ctx.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#c8b8a2');
+  bg.addColorStop(0.22, '#e2d4c0');
+  bg.addColorStop(0.7, '#d5c5af');
+  bg.addColorStop(1, '#b6a48e');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Horizontal travertine mineral strata bands
+  for (let i = 0; i < 65; i++) {
+    const y = rand() * h;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(248, 240, 228, 0.16)' : 'rgba(138, 118, 96, 0.14)';
+    ctx.fillRect(0, y, w, 4 + rand() * 14);
+  }
+
+  // Soft perimeter recessed cove backlight wash
+  const topWash = ctx.createLinearGradient(0, 0, 0, 260);
+  topWash.addColorStop(0, 'rgba(255, 240, 204, 0.65)');
+  topWash.addColorStop(0.4, 'rgba(255, 214, 148, 0.25)');
+  topWash.addColorStop(1, 'rgba(255, 200, 120, 0)');
+  ctx.fillStyle = topWash;
+  ctx.fillRect(0, 0, w, 260);
+
+  for (const sx of [0, w]) {
+    const sideWash = ctx.createLinearGradient(sx, 0, sx === 0 ? 180 : w - 180, 0);
+    sideWash.addColorStop(0, 'rgba(255, 210, 138, 0.5)');
+    sideWash.addColorStop(1, 'rgba(255, 210, 138, 0)');
+    ctx.fillStyle = sideWash;
+    ctx.fillRect(sx === 0 ? 0 : w - 180, 0, 180, h);
+  }
+
+  // Subtle architectural stone slab seams
+  ctx.strokeStyle = 'rgba(98, 84, 68, 0.24)';
+  ctx.lineWidth = 2;
+  for (const y of [h * 0.25, h * 0.5, h * 0.75]) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(w, y);
+    ctx.stroke();
+  }
+  ctx.beginPath();
+  ctx.moveTo(w * 0.5, 0);
+  ctx.lineTo(w * 0.5, h);
+  ctx.stroke();
+
+  return makeTexture(c, anisotropy, true);
+}
+
 export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
   const marblePair = buildMarblePair(maxAnisotropy, 10);
   const marbleBump = buildMarbleBumpTexture(maxAnisotropy, 10);
@@ -1622,6 +1711,8 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
   const digitalKiosk = buildDigitalKioskTexture(maxAnisotropy);
   const greeneryHedge = buildGreeneryHedgeTexture(maxAnisotropy);
   const contactShadow = buildContactShadowTexture(maxAnisotropy);
+  const turnstileArrow = buildTurnstileArrowTexture(maxAnisotropy);
+  const travertineNiche = buildTravertineNicheTexture(maxAnisotropy);
 
   const faceMaleBeard = buildHumanFaceTexture('male_beard', maxAnisotropy);
   const faceMaleClean = buildHumanFaceTexture('male_clean', maxAnisotropy);
@@ -1645,14 +1736,17 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
 
   const pavilionSigns: Record<string, THREE.CanvasTexture> = {};
   const transomSigns: Record<string, THREE.CanvasTexture> = {};
+  const sideTransomSigns: Record<string, THREE.CanvasTexture> = {};
   const wallIcons: Record<string, THREE.CanvasTexture> = {};
   for (const [id, title, hasIcon] of signDefinitions) {
     pavilionSigns[id] = buildSignTexture(title, id, maxAnisotropy, hasIcon, 1024, 220);
     transomSigns[id] = buildSignTexture(title, id, maxAnisotropy, hasIcon, 1600, 140);
+    sideTransomSigns[id] = buildSignTexture(title, id, maxAnisotropy, hasIcon, 1400, 140);
     wallIcons[id] = buildWallIconPlaque(id, maxAnisotropy);
   }
   pavilionSigns.reception = buildSignTexture('منظومة التحصيل الرقمي', 'ceo', maxAnisotropy, true);
   transomSigns.reception = buildSignTexture('منظومة التحصيل الرقمي', 'ceo', maxAnisotropy, true, 1600, 140);
+  sideTransomSigns.reception = buildSignTexture('منظومة التحصيل الرقمي', 'ceo', maxAnisotropy, true, 1400, 140);
 
   const doorPlaques: Record<string, THREE.CanvasTexture> = {
     manager: buildDoorPlaqueTexture('مدير التحصيل', maxAnisotropy),
@@ -1692,6 +1786,8 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     digitalKiosk,
     greeneryHedge,
     contactShadow,
+    turnstileArrow,
+    travertineNiche,
     faceMaleBeard,
     faceMaleClean,
     faceFemale,
@@ -1701,6 +1797,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     suitCreamTwill,
     ...Object.values(pavilionSigns),
     ...Object.values(transomSigns),
+    ...Object.values(sideTransomSigns),
     ...Object.values(wallIcons),
     ...Object.values(doorPlaques),
   ];
@@ -1738,6 +1835,8 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     digitalKiosk,
     greeneryHedge,
     contactShadow,
+    turnstileArrow,
+    travertineNiche,
     faceMaleBeard,
     faceMaleClean,
     faceFemale,
@@ -1747,6 +1846,7 @@ export function createTextureLibrary(maxAnisotropy: number): TextureLibrary {
     suitCreamTwill,
     pavilionSigns,
     transomSigns,
+    sideTransomSigns,
     wallIcons,
     doorPlaques,
     dispose: () => {

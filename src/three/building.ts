@@ -421,15 +421,16 @@ export function buildArchitecturalBuilding(
     map: textures.marbleFloor,
     roughnessMap: textures.marbleRoughness,
     bumpMap: textures.marbleBump,
-    bumpScale: 0.008,
-    color: 0xe6dac9,
-    roughness: 0.24,
+    bumpScale: 0.006,
+    color: 0xede2d4,
+    roughness: 0.16,
     metalness: 0.04,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
-    reflectivity: 0.98,
+    clearcoatRoughness: 0.03,
+    reflectivity: 1.0,
+    envMapIntensity: 1.05,
     transparent: true,
-    opacity: isSoftwareGl ? 0.56 : 0.52, // Crisp mirror reflection across corridors!
+    opacity: isSoftwareGl ? 0.58 : 0.54, // Crisp mirror reflection across corridors!
   });
 
   const marbleWallMat = new THREE.MeshStandardMaterial({
@@ -497,14 +498,14 @@ export function buildArchitecturalBuilding(
   const warmLedMat = new THREE.MeshStandardMaterial({
     color: 0xfff5db,
     emissive: 0xffc66e,
-    emissiveIntensity: 1.45,
-    roughness: 0.16,
+    emissiveIntensity: 0.88,
+    roughness: 0.2,
   });
 
   const goldAccentMat = new THREE.MeshStandardMaterial({
     color: 0xe3b458,
     emissive: 0x623d0d,
-    emissiveIntensity: 0.42,
+    emissiveIntensity: 0.35,
     roughness: 0.2,
     metalness: 0.92,
   });
@@ -516,28 +517,27 @@ export function buildArchitecturalBuilding(
     metalness: 0.0,
   });
 
+  // Crystal-clear architectural low-iron tempered glass (zero milky glare over interiors)
   const pavilionGlassMat = new THREE.MeshPhysicalMaterial({
-    map: textures.glassSheen,
     color: 0xd8eaf6,
-    roughness: 0.03,
-    metalness: 0.05,
-    clearcoat: 0.55,
-    clearcoatRoughness: 0.04,
-    envMapIntensity: 0.65,
+    roughness: 0.02,
+    metalness: 0.04,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.03,
+    envMapIntensity: 0.32,
     transparent: true,
-    opacity: isSoftwareGl ? 0.12 : 0.09,
+    opacity: isSoftwareGl ? 0.065 : 0.048,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
 
   const curtainGlassMat = new THREE.MeshPhysicalMaterial({
-    map: textures.glassSheen,
     color: 0xd0e4f2,
-    roughness: 0.05,
-    metalness: 0.08,
-    envMapIntensity: 0.75,
+    roughness: 0.04,
+    metalness: 0.06,
+    envMapIntensity: 0.38,
     transparent: true,
-    opacity: isSoftwareGl ? 0.16 : 0.13,
+    opacity: isSoftwareGl ? 0.09 : 0.075,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
@@ -592,9 +592,9 @@ export function buildArchitecturalBuilding(
   // 2. Real-Time Reflective Marble Atrium Floor
   const mirror = new Reflector(new THREE.PlaneGeometry(54, 52), {
     clipBias: 0.003,
-    textureWidth: isSoftwareGl ? 384 : 1024,
-    textureHeight: isSoftwareGl ? 384 : 1024,
-    color: 0xc2b39f,
+    textureWidth: isSoftwareGl ? 512 : 1024,
+    textureHeight: isSoftwareGl ? 512 : 1024,
+    color: 0xd0c1ab,
   });
   mirror.rotation.x = -Math.PI / 2;
   mirror.position.set(0, -0.004, 1.5);
@@ -611,7 +611,7 @@ export function buildArchitecturalBuilding(
   const streakMat = new THREE.MeshBasicMaterial({
     map: textures.floorLightStreak,
     transparent: true,
-    opacity: 0.24,
+    opacity: 0.13,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -708,6 +708,88 @@ export function buildArchitecturalBuilding(
     const rPalm = createBotanicalPalm(2.45, potMat, soilMat, frondMatA, frondMatB, disposables);
     rPalm.position.set(rx, 0, -19.8);
     root.add(rPalm);
+  }
+
+  // Monumental Backlit Travertine Focal Niche Walls + Stepped LED Plinths at Rear End of Both Corridors (video 00:06-00:19)
+  const travertineNicheMat = new THREE.MeshStandardMaterial({
+    map: textures.travertineNiche,
+    color: 0xffffff,
+    roughness: 0.34,
+    metalness: 0.03,
+  });
+  for (const nicheX of [-7.25, 7.25]) {
+    const nicheGroup = new THREE.Group();
+    nicheGroup.position.set(nicheX, 0, -20.1);
+
+    // Backlit recessed travertine center slab + amber halo
+    const nicheHalo = createAmberWallHalo(4.1, 3.65, textures.amberWallHalo, 0.92);
+    nicheHalo.position.set(0, 1.82, 0.04);
+    nicheGroup.add(nicheHalo);
+
+    const stoneWall = new THREE.Mesh(new THREE.BoxGeometry(3.45, 3.45, 0.28), travertineNicheMat);
+    stoneWall.position.set(0, 1.725, -0.08);
+    stoneWall.receiveShadow = true;
+    nicheGroup.add(stoneWall);
+
+    // Flanking warm walnut architectural side piers + vertical golden LED coves
+    for (const side of [-1, 1]) {
+      const sidePier = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.55, 0.56), woodWalnutMat);
+      sidePier.position.set(side * 1.86, 1.775, 0.02);
+      sidePier.castShadow = true;
+      nicheGroup.add(sidePier);
+
+      const vLed = new THREE.Mesh(new THREE.BoxGeometry(0.03, 3.4, 0.03), warmLedMat);
+      vLed.position.set(side * 1.7, 1.72, 0.12);
+      nicheGroup.add(vLed);
+    }
+
+    // Top walnut header valance + recessed downward LED cove
+    const topCap = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.26, 0.56), woodWalnutMat);
+    topCap.position.set(0, 3.52, 0.02);
+    nicheGroup.add(topCap);
+    const topLed = new THREE.Mesh(new THREE.BoxGeometry(3.38, 0.03, 0.05), warmLedMat);
+    topLed.position.set(0, 3.38, 0.14);
+    nicheGroup.add(topLed);
+
+    // Three-stepped travertine plinth with horizontal warm LED under-step strips
+    for (let step = 0; step < 3; step++) {
+      const sH = 0.15;
+      const sW = 3.38 - step * 0.18;
+      const sD = 0.95 - step * 0.22;
+      const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(sW, sH, sD), marbleWallMat);
+      stepMesh.position.set(0, 0.075 + step * sH, 0.45 - step * 0.1);
+      stepMesh.castShadow = true;
+      stepMesh.receiveShadow = true;
+      nicheGroup.add(stepMesh);
+
+      const stepLed = new THREE.Mesh(new THREE.BoxGeometry(sW - 0.06, 0.024, 0.03), warmLedMat);
+      stepLed.position.set(0, 0.02 + step * sH, 0.45 - step * 0.1 + sD / 2 + 0.01);
+      nicheGroup.add(stepLed);
+    }
+
+    // Soft warm floor glow spilling from stepped plinth onto marble aisle
+    const plinthFloorGlow = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.8, 1.6),
+      new THREE.MeshBasicMaterial({
+        map: textures.floorLightStreak,
+        transparent: true,
+        opacity: 0.46,
+        blending: THREE.AdditiveBlending,
+        depthWrite: false,
+      })
+    );
+    plinthFloorGlow.rotation.x = -Math.PI / 2;
+    plinthFloorGlow.position.set(0, 0.015, 1.3);
+    nicheGroup.add(plinthFloorGlow);
+
+    // Flanking architectural potted palms beside the stepped plinth
+    for (const side of [-1, 1]) {
+      const nPalm = createBotanicalPalm(1.75, potMat, soilMat, frondMatA, frondMatB, disposables);
+      nPalm.position.set(side * 1.48, 0.0, 1.02);
+      nicheGroup.add(nPalm);
+    }
+
+    root.add(nicheGroup);
   }
 
   const towerGlassMat = new THREE.MeshStandardMaterial({
@@ -809,6 +891,70 @@ export function buildArchitecturalBuilding(
     crossTop.position.set(0, 14.95, cz);
     skylightRoofGroup.add(crossTop);
   }
+
+  // Architectural Corridor Coffered Ceilings, Recessed Circular Downlights, Criss-Cross LED Light Grid & Clerestory Daylight Windows
+  // Placed inside skylightRoofGroup so isometric/aerial overview remains 100% unobstructed!
+  const downlightBezelMat = new THREE.MeshStandardMaterial({
+    color: 0x262629,
+    roughness: 0.3,
+    metalness: 0.8,
+  });
+  const downlightDiscMat = new THREE.MeshStandardMaterial({
+    color: 0xfff8ea,
+    emissive: 0xffd58f,
+    emissiveIntensity: 1.9,
+    roughness: 0.15,
+  });
+  const clerestoryBeamMat = new THREE.MeshStandardMaterial({
+    color: 0xe6ddd0,
+    roughness: 0.56,
+  });
+
+  for (const corridorX of [-7.25, 7.25]) {
+    // Smooth warm plaster ceiling soffit spanning cleanly behind front row (-20.2 .. +15.6) so entrance lobby remains crisp
+    const soffit = new THREE.Mesh(new THREE.BoxGeometry(3.52, 0.18, 35.8), ceilingSoffitMat);
+    soffit.position.set(corridorX, 5.96, -2.3);
+    skylightRoofGroup.add(soffit);
+
+    // Criss-crossing glowing recessed LED ceiling channels (matching video 00:08, 00:18, 00:19)
+    for (let z = -18.8; z <= 13.5; z += 4.2) {
+      for (const tilt of [-0.52, 0.52]) {
+        const ledBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.022, 4.3), warmLedMat);
+        ledBar.rotation.y = tilt;
+        ledBar.position.set(corridorX, 5.86, z);
+        skylightRoofGroup.add(ledBar);
+      }
+    }
+
+    // Recessed circular architectural ceiling spotlights (3 rows down corridor)
+    for (let z = -18.5; z <= 14.2; z += 3.4) {
+      for (const dx of [-1.05, 0, 1.05]) {
+        const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 14), downlightBezelMat);
+        bezel.position.set(corridorX + dx, 5.865, z);
+        skylightRoofGroup.add(bezel);
+        const emitter = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.078, 0.034, 14), downlightDiscMat);
+        emitter.position.set(corridorX + dx, 5.86, z);
+        skylightRoofGroup.add(emitter);
+      }
+    }
+
+    // Rear upper clerestory daylight window assembly above the travertine focal niche (y = 3.65..5.85m)
+    const clerestoryTop = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.24, 0.22), clerestoryBeamMat);
+    clerestoryTop.position.set(corridorX, 5.78, -20.1);
+    skylightRoofGroup.add(clerestoryTop);
+    const clerestoryGlass = new THREE.Mesh(new THREE.PlaneGeometry(3.45, 2.05), curtainGlassMat);
+    clerestoryGlass.position.set(corridorX, 4.72, -20.08);
+    skylightRoofGroup.add(clerestoryGlass);
+    for (const mx of [-1.15, 0, 1.15]) {
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.055, 2.08, 0.08), bronzeFrameMat);
+      mullion.position.set(corridorX + mx, 4.72, -20.08);
+      skylightRoofGroup.add(mullion);
+    }
+    const midBar = new THREE.Mesh(new THREE.BoxGeometry(3.48, 0.055, 0.08), bronzeFrameMat);
+    midBar.position.set(corridorX, 4.72, -20.08);
+    skylightRoofGroup.add(midBar);
+  }
+
   root.add(skylightRoofGroup);
 
   // 2-Tier Atrium Perimeter Glass Gallery Balconies (Left, Right & Rear tiers — never overhanging ground 3x3 offices!)
@@ -909,7 +1055,7 @@ export function buildArchitecturalBuilding(
   recPlinthLed.position.set(0, 0.03, -0.1);
   receptionGroup.add(recPlinthLed);
 
-  const recFloorHalo = createWarmAdditiveHalo(5.4, 2.6, textures.glowHalo, 0.36);
+  const recFloorHalo = createWarmAdditiveHalo(5.4, 2.6, textures.glowHalo, 0.2);
   recFloorHalo.rotation.x = -Math.PI / 2;
   recFloorHalo.position.set(0, 0.015, 0.72);
   receptionGroup.add(recFloorHalo);
@@ -962,24 +1108,26 @@ export function buildArchitecturalBuilding(
       map: textures.digitalKiosk,
       emissive: 0x38bdf8,
       emissiveMap: textures.digitalKiosk,
-      emissiveIntensity: 0.72,
-      roughness: 0.18,
+      emissiveIntensity: 0.42,
+      roughness: 0.22,
     })
   );
   kioskScreen.position.set(0, 1.12, 0.058);
   kioskGroup.add(kioskScreen);
   root.add(kioskGroup);
 
-  // Brushed-Steel Speed-Gate Turnstiles with Glowing Green LED Arrows + Planters (z = 20.85)
+  // Brushed-Steel Speed-Gate Turnstiles with Glowing Green LED Arrows + RFID Top Pads + Planters (z = 20.85)
   const brushedSteelMat = new THREE.MeshStandardMaterial({
-    color: 0xc4c9cf,
-    roughness: 0.24,
-    metalness: 0.86,
+    color: 0xc8cdd3,
+    roughness: 0.2,
+    metalness: 0.9,
   });
   const greenArrowMat = new THREE.MeshStandardMaterial({
-    color: 0x22c55e,
-    emissive: 0x16a34a,
-    emissiveIntensity: 1.5,
+    map: textures.turnstileArrow,
+    emissive: 0x4ade80,
+    emissiveMap: textures.turnstileArrow,
+    emissiveIntensity: 1.45,
+    roughness: 0.2,
   });
   for (const bank of [
     [-5.5, -4.5, -3.5],
@@ -990,12 +1138,26 @@ export function buildArchitecturalBuilding(
       gate.position.set(tx, 0.49, 20.85);
       gate.castShadow = true;
       root.add(gate);
-      const topStrip = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.04, 1.06), blackSteelMat);
-      topStrip.position.set(tx, 0.99, 20.85);
+      const topStrip = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.036, 1.06), brushedSteelMat);
+      topStrip.position.set(tx, 0.995, 20.85);
       root.add(topStrip);
-      const greenLed = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.02), greenArrowMat);
-      greenLed.position.set(tx, 0.76, 21.385);
-      root.add(greenLed);
+
+      // Sleek dark glass RFID card reader pad on top
+      const rfidPad = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.015, 0.18), blackSteelMat);
+      rfidPad.position.set(tx, 1.018, 21.18);
+      root.add(rfidPad);
+
+      // Glowing green directional arrow display on front & back ends
+      for (const [gz, rotY] of [
+        [21.382, 0],
+        [20.318, Math.PI],
+      ]) {
+        const greenLed = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.12), greenArrowMat);
+        greenLed.rotation.y = rotY;
+        greenLed.position.set(tx, 0.76, gz);
+        root.add(greenLed);
+      }
+
       if (idx < bank.length - 1) {
         for (const sideZ of [-0.14, 0.14]) {
           const fin = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.74, 0.02), pavilionGlassMat);
@@ -1165,13 +1327,13 @@ export function buildArchitecturalBuilding(
     RectAreaLightUniformsLib.init();
     for (const cx of [-7.25, 7.25]) {
       for (const lz of [-8.0, 9.0]) {
-        const rectLight = new THREE.RectAreaLight(0xffd8a2, 1.05, 2.0, 14.0);
+        const rectLight = new THREE.RectAreaLight(0xffd8a2, 0.45, 2.0, 14.0);
         rectLight.position.set(cx, 5.2, lz);
         rectLight.lookAt(cx, 0, lz);
         root.add(rectLight);
       }
     }
-    const entranceRect = new THREE.RectAreaLight(0xffe0b5, 1.25, 6.0, 2.2);
+    const entranceRect = new THREE.RectAreaLight(0xffe0b5, 0.55, 6.0, 2.2);
     entranceRect.position.set(0, 3.88, 22.0);
     entranceRect.lookAt(0, 0, 21.0);
     root.add(entranceRect);
@@ -1279,7 +1441,7 @@ export function buildArchitecturalBuilding(
         wallGroup.add(floorLed);
       }
 
-      // Only end posts for pavilion glass (clean open transparency); slender mullions for curtain wall
+      // Only end posts + slim mid-mullions for crisp architectural glass storefront framing (video 00:11-00:17)
       if (isCurtain) {
         const postCount = Math.max(2, Math.round(length / 2.6) + 1);
         for (let i = 0; i < postCount; i++) {
@@ -1294,11 +1456,23 @@ export function buildArchitecturalBuilding(
       } else {
         for (const endZ of [-length / 2, length / 2]) {
           const cornerPost = new THREE.Mesh(
-            new THREE.BoxGeometry(0.042, seg.height, 0.042),
-            bronzeFrameMat
+            new THREE.BoxGeometry(0.085, seg.height + 0.08, 0.085),
+            woodWalnutMat
           );
-          cornerPost.position.set(0, seg.height / 2, endZ);
+          cornerPost.position.set(0, (seg.height + 0.08) / 2, endZ);
           wallGroup.add(cornerPost);
+        }
+        if (length >= 4.8) {
+          const midJointCount = Math.max(1, Math.floor(length / 3.2));
+          for (let m = 1; m <= midJointCount; m++) {
+            const mz = (-0.5 + m / (midJointCount + 1)) * length;
+            const mullion = new THREE.Mesh(
+              new THREE.BoxGeometry(0.048, seg.height, 0.048),
+              woodWalnutMat
+            );
+            mullion.position.set(0, seg.height / 2, mz);
+            wallGroup.add(mullion);
+          }
         }
       }
     }
@@ -1317,33 +1491,41 @@ export function buildArchitecturalBuilding(
     const cz = (minZ + maxZ) / 2;
     const interiorH = 3.35;
 
-    // 7A. Open-Top Architectural Perimeter Cornice Beams & Glowing Inner LED Coves (Zero roof slab blocking isometric view!)
+    // 7A. Cantilevered Dark-Walnut Perimeter Fascia Canopies & Glowing Soffit LED Coves (Zero roof slab blocking isometric view!)
     for (const [bw, bd, bx, bz] of [
-      [roomW, 0.14, cx, minZ + 0.07],
-      [roomW, 0.14, cx, maxZ - 0.07],
-      [0.14, roomD, minX + 0.07, cz],
-      [0.14, roomD, maxX - 0.07, cz],
+      [roomW + 0.16, 0.24, cx, minZ + 0.04],
+      [roomW + 0.16, 0.24, cx, maxZ + 0.02],
+      [0.24, roomD + 0.16, minX + 0.02, cz],
+      [0.24, roomD + 0.16, maxX - 0.02, cz],
     ]) {
-      const beam = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.14, bd), bronzeFrameMat);
-      beam.position.set(bx, 3.35, bz);
-      root.add(beam);
+      const canopyBand = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.52, bd), woodWalnutMat);
+      canopyBand.position.set(bx, 3.24, bz);
+      canopyBand.castShadow = true;
+      root.add(canopyBand);
+
+      const bronzeCap = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.02, 0.04, bd + 0.02), bronzeFrameMat);
+      bronzeCap.position.set(bx, 3.51, bz);
+      root.add(bronzeCap);
     }
 
     for (const [lw, ld, lx, lz] of [
-      [roomW - 0.42, 0.055, cx, minZ + 0.18],
-      [roomW - 0.42, 0.055, cx, maxZ - 0.18],
-      [0.055, roomD - 0.42, minX + 0.18, cz],
-      [0.055, roomD - 0.42, maxX - 0.18, cz],
+      [roomW - 0.18, 0.05, cx, minZ + 0.18],
+      [roomW + 0.06, 0.055, cx, maxZ + 0.08],
+      [roomW - 0.26, 0.05, cx, maxZ - 0.14],
+      [0.055, roomD + 0.04, minX - 0.04, cz],
+      [0.055, roomD + 0.04, maxX + 0.04, cz],
+      [0.05, roomD - 0.26, minX + 0.16, cz],
+      [0.05, roomD - 0.26, maxX - 0.16, cz],
     ]) {
-      const strip = new THREE.Mesh(new THREE.BoxGeometry(lw, 0.032, ld), warmLedMat);
-      strip.position.set(lx, 3.28, lz);
+      const strip = new THREE.Mesh(new THREE.BoxGeometry(lw, 0.028, ld), warmLedMat);
+      strip.position.set(lx, 2.97, lz);
       root.add(strip);
     }
 
     // Vertical warm golden LED corner strips down the front pavilion pillars (ac35b7eb & 28c55a15)
-    for (const cornerX of [minX + 0.03, maxX - 0.03]) {
-      const vCornerLed = new THREE.Mesh(new THREE.BoxGeometry(0.035, 3.32, 0.045), warmLedMat);
-      vCornerLed.position.set(cornerX, 1.66, maxZ + 0.025);
+    for (const cornerX of [minX + 0.02, maxX - 0.02]) {
+      const vCornerLed = new THREE.Mesh(new THREE.BoxGeometry(0.032, 3.32, 0.042), warmLedMat);
+      vCornerLed.position.set(cornerX, 1.66, maxZ + 0.048);
       root.add(vCornerLed);
     }
 
@@ -1472,36 +1654,57 @@ export function buildArchitecturalBuilding(
       root.add(face);
     }
 
-    // Corridor-facing transom signs facing into the Left (-7.25) and Right (+7.25) marble corridors
+    // Full-Span Corridor-Facing Obsidian+Gold Transom Signs inside the walnut canopy facing Left (-7.25) and Right (+7.25) corridors (video 00:07-00:18)
+    const sideTransomTex = textures.sideTransomSigns[room.id];
+    const sideTransomMat = new THREE.MeshStandardMaterial({
+      map: sideTransomTex,
+      emissive: 0xffd594,
+      emissiveMap: sideTransomTex,
+      emissiveIntensity: 0.92,
+      roughness: 0.84,
+      metalness: 0.02,
+      envMapIntensity: 0.05,
+    });
     const corridorWalls: Array<{ sideX: number; faceRight: boolean }> = [];
-    if (cx < -10) corridorWalls.push({ sideX: maxX + 0.03, faceRight: true });
-    else if (cx > 10) corridorWalls.push({ sideX: minX - 0.03, faceRight: false });
+    if (cx < -10) corridorWalls.push({ sideX: maxX + 0.02, faceRight: true });
+    else if (cx > 10) corridorWalls.push({ sideX: minX - 0.02, faceRight: false });
     else {
-      corridorWalls.push({ sideX: minX - 0.03, faceRight: false });
-      corridorWalls.push({ sideX: maxX + 0.03, faceRight: true });
+      corridorWalls.push({ sideX: minX - 0.02, faceRight: false });
+      corridorWalls.push({ sideX: maxX + 0.02, faceRight: true });
     }
 
     for (const cw of corridorWalls) {
-      const sideSignW = 3.95;
-      const sideSignH = 0.52;
-      const sBoard = new THREE.Mesh(new THREE.BoxGeometry(0.05, sideSignH, sideSignW), blackSteelMat);
-      sBoard.position.set(cw.sideX, 3.04, cz);
+      const sideSignW = 6.2;
+      const sideSignH = 0.56;
+      const sideY = 3.24;
+      const sBoard = new THREE.Mesh(new THREE.BoxGeometry(0.06, sideSignH, sideSignW), bronzeFrameMat);
+      sBoard.position.set(cw.sideX, sideY, cz);
       root.add(sBoard);
 
-      const sFace = new THREE.Mesh(new THREE.PlaneGeometry(sideSignW - 0.06, sideSignH - 0.06), signMat);
+      const sFace = new THREE.Mesh(new THREE.PlaneGeometry(sideSignW - 0.08, sideSignH - 0.08), sideTransomMat);
       sFace.rotation.y = cw.faceRight ? Math.PI / 2 : -Math.PI / 2;
-      sFace.position.set(cw.sideX + (cw.faceRight ? 0.028 : -0.028), 3.04, cz);
+      sFace.position.set(cw.sideX + (cw.faceRight ? 0.115 : -0.115), sideY, cz);
       root.add(sFace);
 
-      const sInnerFace = new THREE.Mesh(new THREE.PlaneGeometry(sideSignW - 0.06, sideSignH - 0.06), signMat);
+      const sInnerFace = new THREE.Mesh(new THREE.PlaneGeometry(sideSignW - 0.08, sideSignH - 0.08), sideTransomMat);
       sInnerFace.rotation.y = cw.faceRight ? -Math.PI / 2 : Math.PI / 2;
-      sInnerFace.position.set(cw.sideX + (cw.faceRight ? -0.028 : 0.028), 3.04, cz);
+      sInnerFace.position.set(cw.sideX + (cw.faceRight ? -0.115 : 0.115), sideY, cz);
       root.add(sInnerFace);
+
+      // Top & bottom gold rim trims matching front transom
+      for (const trimOffset of [-sideSignH / 2 - 0.018, sideSignH / 2 + 0.018]) {
+        const sTrim = new THREE.Mesh(
+          new THREE.BoxGeometry(0.07, 0.03, sideSignW + 0.8),
+          warmLedMat
+        );
+        sTrim.position.set(cw.sideX + (cw.faceRight ? 0.095 : -0.095), sideY + trimOffset, cz);
+        root.add(sTrim);
+      }
 
       for (const side of [-1, 1]) {
         for (let f = 0; f < 4; f++) {
           const slat = new THREE.Mesh(new THREE.BoxGeometry(0.055, sideSignH, 0.055), goldSlatMat);
-          slat.position.set(cw.sideX, 3.04, cz + side * (sideSignW / 2 + 0.1 + f * 0.09));
+          slat.position.set(cw.sideX + (cw.faceRight ? 0.095 : -0.095), sideY, cz + side * (sideSignW / 2 + 0.12 + f * 0.1));
           root.add(slat);
         }
       }
