@@ -16,6 +16,7 @@ import { buildArchitecturalBuilding } from './building';
 import { buildEmployeesAndDesks, type EmployeeActor } from './employees';
 import { createArchitecturalEnvironment, detectQualityProfile } from './environment';
 import { createTextureLibrary } from './textures';
+import { enhanceSceneWithFreeModels } from './freeAssets';
 
 export type ViewMode = 'walk' | 'drone' | 'isometric';
 
@@ -391,6 +392,7 @@ export function OfficeSceneCanvas({
     let textures: ReturnType<typeof createTextureLibrary>;
     let building: ReturnType<typeof buildArchitecturalBuilding>;
     let employeesRig: ReturnType<typeof buildEmployeesAndDesks>;
+    let cleanupFreeModels: (() => void) | undefined;
 
     try {
       // Sunlit Architectural HDRI PMREM + Spherical-Harmonic LightProbe Indirect Bounce Lighting
@@ -463,6 +465,9 @@ export function OfficeSceneCanvas({
       employeesRig = buildEmployeesAndDesks(textures, quality);
       scene.add(employeesRig.root);
       actorsRef.current = employeesRig.actors;
+      // Upgrade procedural chairs and palms to free CC0 GLBs as they load.
+      // Non-blocking; existing models remain visible if offline or CDN fails.
+      cleanupFreeModels = enhanceSceneWithFreeModels(scene, quality.tier === 'high');
       if (!quality.isSoftwareGl) {
         renderer.compile(scene, camera);
       }
@@ -1146,6 +1151,7 @@ export function OfficeSceneCanvas({
       domEl.removeEventListener('webglcontextlost', onContextLost);
       domEl.removeEventListener('webglcontextrestored', onContextRestored);
       window.removeEventListener('resize', onResize);
+      cleanupFreeModels?.();
       employeesRig.dispose();
       building.dispose();
       envRig.dispose();
