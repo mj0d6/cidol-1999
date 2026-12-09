@@ -24,17 +24,19 @@ export const ZONE_KEYWORDS: Array<{ zoneId: ZoneId; patterns: string[] }> = [
   {
     zoneId: 'legal',
     patterns: [
+      'الشؤون القانونيه',
+      'اداره الشؤون القانونيه',
       'المراجعه القانونيه',
       'مراجعه قانونيه',
       'القانونيه',
       'القانون',
-      'الشؤون القانونيه',
       'قانوني',
     ],
   },
   {
     zoneId: 'collections',
     patterns: [
+      'اداره التحصيل الرقمي',
       'اداره التحصيل',
       'قسم التحصيل',
       'التحصيل الرقمي',
@@ -55,6 +57,8 @@ export const ZONE_KEYWORDS: Array<{ zoneId: ZoneId; patterns: string[] }> = [
   {
     zoneId: 'planning',
     patterns: [
+      'اداره التخطيط والاداء',
+      'التخطيط والاداء',
       'التخطيط ومؤشرات الاداء',
       'التخطيط',
       'مؤشرات الاداء',
@@ -65,6 +69,7 @@ export const ZONE_KEYWORDS: Array<{ zoneId: ZoneId; patterns: string[] }> = [
   {
     zoneId: 'quality',
     patterns: [
+      'اداره الجوده والرقابه',
       'الجوده والرقابه الداخليه',
       'الجوده والرقابه',
       'الجوده',
@@ -75,6 +80,7 @@ export const ZONE_KEYWORDS: Array<{ zoneId: ZoneId; patterns: string[] }> = [
   {
     zoneId: 'cx',
     patterns: [
+      'اداره تجربه العملاء',
       'تجربه العملاء والشكاوي',
       'تجربه العملاء',
       'تجربه العميل',
@@ -86,6 +92,8 @@ export const ZONE_KEYWORDS: Array<{ zoneId: ZoneId; patterns: string[] }> = [
   {
     zoneId: 'analytics',
     patterns: [
+      'اداره البيانات والتحليل',
+      'البيانات والتحليل',
       'تحليل المحافظ وجوده البيانات',
       'تحليل المحافظ',
       'جوده البيانات',
@@ -156,16 +164,22 @@ export function matchVoiceNavigationTarget(transcript: string): VoiceNavMatch | 
     };
   }
 
-  // 2. Fallback: check if the CEO asked to go to a specific employee or manager by name
+  // 2. Fallback: check if the CEO asked to go to a specific employee or manager by name or agentId
   for (const emp of EMPLOYEES) {
     const firstNorm = normalizeArabicText(emp.firstName);
+    const agentNorm = emp.agentId.toLowerCase();
     const words = norm.split(' ');
-    if (words.includes(firstNorm) || norm.includes(`عند ${firstNorm}`) || norm.includes(`ل ${firstNorm}`)) {
-      const dept = DEPARTMENTS.find((d) => d.id === emp.departmentId);
+    if (
+      words.includes(firstNorm) ||
+      norm.includes(`عند ${firstNorm}`) ||
+      norm.includes(`ل ${firstNorm}`) ||
+      norm.includes(agentNorm)
+    ) {
+      const dept = DEPARTMENTS.find((d) => d.id === emp.zoneId);
       return {
-        zoneId: emp.departmentId,
+        zoneId: emp.zoneId,
         employeeId: emp.id,
-        label: `${emp.firstName} — ${dept?.name ?? ''}`.trim(),
+        label: `${emp.firstName} (${emp.agentId}) — ${dept?.name ?? ''}`.trim(),
       };
     }
   }

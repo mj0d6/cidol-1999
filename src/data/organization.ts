@@ -10,8 +10,23 @@ export type ZoneId =
   | 'tech_ai'
   | 'collections';
 
+export type DepartmentCode =
+  | 'ATRIUM'
+  | 'CEO'
+  | 'D1'
+  | 'D2'
+  | 'D3'
+  | 'D4'
+  | 'D5'
+  | 'D6'
+  | 'D7'
+  | 'D8';
+
+export type OperationalDepartmentCode = Exclude<DepartmentCode, 'ATRIUM'>;
+
 export interface DepartmentSpec {
   id: ZoneId;
+  code: DepartmentCode;
   name: string;
   locationLabel: string;
   deskCount: number;
@@ -30,9 +45,12 @@ export type AttireStyle =
 
 export interface EmployeeSpec {
   id: string;
+  agentId: string;
   firstName: string;
   title: string;
-  departmentId: ZoneId;
+  departmentId: OperationalDepartmentCode;
+  zoneId: ZoneId;
+  managerAgentId: string | null;
   gender: 'male' | 'female';
   attire: AttireStyle;
   isManager: boolean;
@@ -47,7 +65,8 @@ export const ORGANIZATION_NAME = 'منظومة التحصيل الرقمي';
 export const DEPARTMENTS: DepartmentSpec[] = [
   {
     id: 'atrium',
-    name: 'البھو الرئيسي والممرات الرخامية',
+    code: 'ATRIUM',
+    name: 'البهو الرئيسي والممرات الرخامية',
     locationLabel: 'المحيط والممرات بين المكاتب الزجاجية',
     deskCount: 0,
     isOperationalDepartment: false,
@@ -56,6 +75,7 @@ export const DEPARTMENTS: DepartmentSpec[] = [
   },
   {
     id: 'ceo',
+    code: 'CEO',
     name: 'مكتب الرئيس التنفيذي الرقمي',
     locationLabel: 'الصف الخلفي – يسار',
     deskCount: 1,
@@ -65,7 +85,8 @@ export const DEPARTMENTS: DepartmentSpec[] = [
   },
   {
     id: 'planning',
-    name: 'إدارة التخطيط ومؤشرات الأداء',
+    code: 'D8',
+    name: 'إدارة التخطيط والأداء',
     locationLabel: 'الصف الخلفي – وسط',
     deskCount: 3,
     isOperationalDepartment: true,
@@ -74,6 +95,7 @@ export const DEPARTMENTS: DepartmentSpec[] = [
   },
   {
     id: 'financial',
+    code: 'D3',
     name: 'إدارة المعالجات المالية',
     locationLabel: 'الصف الخلفي – يمين',
     deskCount: 4,
@@ -83,7 +105,8 @@ export const DEPARTMENTS: DepartmentSpec[] = [
   },
   {
     id: 'quality',
-    name: 'إدارة الجودة والرقابة الداخلية',
+    code: 'D5',
+    name: 'إدارة الجودة والرقابة',
     locationLabel: 'الصف الأوسط – يسار',
     deskCount: 3,
     isOperationalDepartment: true,
@@ -92,7 +115,8 @@ export const DEPARTMENTS: DepartmentSpec[] = [
   },
   {
     id: 'legal',
-    name: 'إدارة المراجعة القانونية',
+    code: 'D7',
+    name: 'إدارة الشؤون القانونية',
     locationLabel: 'الصف الأوسط – وسط',
     deskCount: 3,
     isOperationalDepartment: true,
@@ -101,7 +125,8 @@ export const DEPARTMENTS: DepartmentSpec[] = [
   },
   {
     id: 'cx',
-    name: 'إدارة تجربة العملاء والشكاوى',
+    code: 'D4',
+    name: 'إدارة تجربة العملاء',
     locationLabel: 'الصف الأوسط – يمين',
     deskCount: 4,
     isOperationalDepartment: true,
@@ -110,7 +135,8 @@ export const DEPARTMENTS: DepartmentSpec[] = [
   },
   {
     id: 'analytics',
-    name: 'إدارة تحليل المحافظ وجودة البيانات',
+    code: 'D2',
+    name: 'إدارة البيانات والتحليل',
     locationLabel: 'الصف الأمامي – يسار',
     deskCount: 4,
     isOperationalDepartment: true,
@@ -119,6 +145,7 @@ export const DEPARTMENTS: DepartmentSpec[] = [
   },
   {
     id: 'tech_ai',
+    code: 'D6',
     name: 'إدارة التقنية والذكاء الاصطناعي',
     locationLabel: 'الصف الأمامي – وسط',
     deskCount: 4,
@@ -128,7 +155,8 @@ export const DEPARTMENTS: DepartmentSpec[] = [
   },
   {
     id: 'collections',
-    name: 'إدارة التحصيل',
+    code: 'D1',
+    name: 'إدارة التحصيل الرقمي',
     locationLabel: 'الصف الأمامي – يمين',
     deskCount: 8,
     isOperationalDepartment: true,
@@ -138,19 +166,22 @@ export const DEPARTMENTS: DepartmentSpec[] = [
 ];
 
 export const EMPLOYEES: EmployeeSpec[] = [
-  // 01. مكتب الرئيس التنفيذي الرقمي (1 مكتب)
+  // CEO — مكتب الرئيس التنفيذي الرقمي (1 مكتب)
   {
     id: 'emp-majed',
+    agentId: 'CEO-01',
     firstName: 'ماجد',
     title: 'الرئيس التنفيذي الرقمي',
-    departmentId: 'ceo',
+    departmentId: 'CEO',
+    zoneId: 'ceo',
+    managerAgentId: null,
     gender: 'male',
     attire: 'thobe_shemagh',
     isManager: true,
     screenFocus: 'لوحة القيادة التنفيذية لمنظومة التحصيل الرقمي',
     screenMetrics: ['كفاءة التحصيل: 94.2%', 'التزام الأنظمة: 99.6%'],
     greeting:
-      'مرحبًا بك في مكتب القيادة لمنظومة التحصيل الرقمي. هنا نشرف على التكامل الكامل بين الإدارات الثماني والوكلاء الرقميين.',
+      'مرحبًا بك في مكتب الرئيس التنفيذي الرقمي لمنظومة التحصيل الرقمي. هنا نشرف على التكامل الكامل بين الإدارات الثماني والوكلاء الرقميين.',
     responsibilities: [
       'اعتماد الاستراتيجية التشغيلية والرقمية للمنظومة ومتابعة مؤشراتها العليا.',
       'تنسيق العمل المشترك بين إدارات التحصيل والتقنية والمعالجات المالية والقانونية.',
@@ -158,19 +189,22 @@ export const EMPLOYEES: EmployeeSpec[] = [
     ],
   },
 
-  // 02. إدارة التحصيل (8 مكاتب)
+  // D1 — إدارة التحصيل الرقمي (8 مكاتب)
   {
     id: 'emp-khalid',
+    agentId: 'D1-01',
     firstName: 'خالد',
     title: 'مدير التحصيل الرقمي',
-    departmentId: 'collections',
+    departmentId: 'D1',
+    zoneId: 'collections',
+    managerAgentId: 'CEO-01',
     gender: 'male',
     attire: 'thobe_shemagh',
     isManager: true,
     screenFocus: 'مراقبة حملات التحصيل النشطة وتوزيع المحافظ',
     screenMetrics: ['المحافظ النشطة: 18,420', 'تحقق الهدف الشهري: 91%'],
     greeting:
-      'أهلًا بك في إدارة التحصيل. نقود هنا ثمانية مكاتب متخصصة في إدارة التواصل الرقمي الذكي وتحقيق مستهدفات الاسترداد.',
+      'أهلًا بك في إدارة التحصيل الرقمي. نقود هنا ثمانية مكاتب متخصصة في إدارة التواصل الرقمي الذكي وتحقيق مستهدفات الاسترداد.',
     responsibilities: [
       'قيادة فريق التحصيل الرقمي وتوزيع المحافظ حسب الأولوية والمخاطر.',
       'متابعة مؤشرات الأداء اليومية ورفع تقارير الإنجاز للرئيس التنفيذي الرقمي.',
@@ -179,9 +213,12 @@ export const EMPLOYEES: EmployeeSpec[] = [
   },
   {
     id: 'emp-nawaf',
+    agentId: 'D1-02',
     firstName: 'نواف',
     title: 'مشرف التحصيل الرقمي',
-    departmentId: 'collections',
+    departmentId: 'D1',
+    zoneId: 'collections',
+    managerAgentId: 'D1-01',
     gender: 'male',
     attire: 'suit_navy',
     isManager: true,
@@ -197,9 +234,12 @@ export const EMPLOYEES: EmployeeSpec[] = [
   },
   {
     id: 'emp-fahad',
+    agentId: 'D1-03',
     firstName: 'فهد',
-    title: 'محصل رقمي',
-    departmentId: 'collections',
+    title: 'المحصل الرقمي 01',
+    departmentId: 'D1',
+    zoneId: 'collections',
+    managerAgentId: 'D1-02',
     gender: 'male',
     attire: 'thobe_shemagh',
     isManager: false,
@@ -215,9 +255,12 @@ export const EMPLOYEES: EmployeeSpec[] = [
   },
   {
     id: 'emp-turki',
+    agentId: 'D1-04',
     firstName: 'تركي',
-    title: 'محصل رقمي',
-    departmentId: 'collections',
+    title: 'المحصل الرقمي 02',
+    departmentId: 'D1',
+    zoneId: 'collections',
+    managerAgentId: 'D1-02',
     gender: 'male',
     attire: 'suit_charcoal',
     isManager: false,
@@ -228,14 +271,17 @@ export const EMPLOYEES: EmployeeSpec[] = [
     responsibilities: [
       'متابعة الحسابات ذات التأخر المبكر قبل انتقالها للمراحل المتقدمة.',
       'إصدار روابط الدفع الرقمية الآمنة ومتابعة إشعارات السداد.',
-      'رفع الملاحظات المتكررة لإدارة تحليل المحافظ.',
+      'رفع الملاحظات المتكررة لإدارة البيانات والتحليل.',
     ],
   },
   {
     id: 'emp-sara',
+    agentId: 'D1-05',
     firstName: 'سارة',
-    title: 'محصلة رقمية',
-    departmentId: 'collections',
+    title: 'المحصل الرقمي 03',
+    departmentId: 'D1',
+    zoneId: 'collections',
+    managerAgentId: 'D1-02',
     gender: 'female',
     attire: 'abaya_formal',
     isManager: false,
@@ -251,9 +297,12 @@ export const EMPLOYEES: EmployeeSpec[] = [
   },
   {
     id: 'emp-noura',
+    agentId: 'D1-06',
     firstName: 'نورة',
-    title: 'محصلة رقمية',
-    departmentId: 'collections',
+    title: 'المحصل الرقمي 04',
+    departmentId: 'D1',
+    zoneId: 'collections',
+    managerAgentId: 'D1-02',
     gender: 'female',
     attire: 'blazer_cream',
     isManager: false,
@@ -269,9 +318,12 @@ export const EMPLOYEES: EmployeeSpec[] = [
   },
   {
     id: 'emp-reem',
+    agentId: 'D1-07',
     firstName: 'ريم',
-    title: 'محصلة رقمية',
-    departmentId: 'collections',
+    title: 'المحصل الرقمي 05',
+    departmentId: 'D1',
+    zoneId: 'collections',
+    managerAgentId: 'D1-02',
     gender: 'female',
     attire: 'abaya_formal',
     isManager: false,
@@ -282,14 +334,17 @@ export const EMPLOYEES: EmployeeSpec[] = [
     responsibilities: [
       'مراجعة سجلات التواصل السابقة قبل المبادرة بالاتصال بالعميل.',
       'تسجيل التزامات السداد وتحديد تواريخ التذكير التلقائي.',
-      'التعاون مع فريق الشكاوى عند وجود أي التباس في الفواتير.',
+      'التعاون مع إدارة تجربة العملاء عند وجود أي التباس في الفواتير.',
     ],
   },
   {
     id: 'emp-joud',
+    agentId: 'D1-08',
     firstName: 'جود',
-    title: 'محصلة رقمية',
-    departmentId: 'collections',
+    title: 'المحصل الرقمي 06',
+    departmentId: 'D1',
+    zoneId: 'collections',
+    managerAgentId: 'D1-02',
     gender: 'female',
     attire: 'blazer_slate',
     isManager: false,
@@ -304,19 +359,22 @@ export const EMPLOYEES: EmployeeSpec[] = [
     ],
   },
 
-  // 03. إدارة تحليل المحافظ وجودة البيانات (4 مكاتب)
+  // D2 — إدارة البيانات والتحليل (4 مكاتب)
   {
     id: 'emp-abdulaziz',
+    agentId: 'D2-01',
     firstName: 'عبدالعزيز',
     title: 'مدير البيانات والتحليل',
-    departmentId: 'analytics',
+    departmentId: 'D2',
+    zoneId: 'analytics',
+    managerAgentId: 'CEO-01',
     gender: 'male',
     attire: 'thobe_shemagh',
     isManager: true,
     screenFocus: 'مستودع البيانات وجودة تصنيف المحافظ التحصيلية',
     screenMetrics: ['نقاء البيانات: 99.1%', 'المحافظ المصنفة: 12 فئة'],
     greeting:
-      'مرحبًا بك في إدارة تحليل المحافظ وجودة البيانات. نحول هنا البيانات الخام إلى قرارات تحصيل دقيقة.',
+      'مرحبًا بك في إدارة البيانات والتحليل. نحول هنا البيانات الخام إلى قرارات تحصيل دقيقة.',
     responsibilities: [
       'قيادة حوكمة البيانات وضمان موثوقية سجلات المحافظ والتقارير.',
       'الإشراف على نماذج تصنيف العملاء وتوزيع الجهد التحصيلي.',
@@ -324,28 +382,13 @@ export const EMPLOYEES: EmployeeSpec[] = [
     ],
   },
   {
-    id: 'emp-layan',
-    firstName: 'ليان',
-    title: 'محللة سلوك العملاء',
-    departmentId: 'analytics',
-    gender: 'female',
-    attire: 'blazer_cream',
-    isManager: false,
-    screenFocus: 'خرائط استجابة العملاء حسب القنوات والأوقات',
-    screenMetrics: ['أفضل وقت تواصل: 11ص-2م', 'دقة النمط: 91%'],
-    greeting:
-      'أهلًا بك، أدرس أنماط تفاعل العملاء لتحديد التوقيت والقناة الأنسب لكل شريحة دون إزعاج.',
-    responsibilities: [
-      'تحليل معدلات التجاوب عبر الرسائل النصية والواتساب والاتصال.',
-      'بناء شرائح سلوكية تدعم تخصيص نبرة التواصل الرقمي.',
-      'مشاركة التوصيات السلوكية مع إدارتي التحصيل وتجربة العملاء.',
-    ],
-  },
-  {
     id: 'emp-faisal',
+    agentId: 'D2-02',
     firstName: 'فيصل',
     title: 'محلل المحافظ التحصيلية',
-    departmentId: 'analytics',
+    departmentId: 'D2',
+    zoneId: 'analytics',
+    managerAgentId: 'D2-01',
     gender: 'male',
     attire: 'suit_navy',
     isManager: false,
@@ -360,10 +403,34 @@ export const EMPLOYEES: EmployeeSpec[] = [
     ],
   },
   {
+    id: 'emp-layan',
+    agentId: 'D2-03',
+    firstName: 'ليان',
+    title: 'محلل سلوك العملاء',
+    departmentId: 'D2',
+    zoneId: 'analytics',
+    managerAgentId: 'D2-01',
+    gender: 'female',
+    attire: 'blazer_cream',
+    isManager: false,
+    screenFocus: 'خرائط استجابة العملاء حسب القنوات والأوقات',
+    screenMetrics: ['أفضل وقت تواصل: 11ص-2م', 'دقة النمط: 91%'],
+    greeting:
+      'أهلًا بك، أدرس أنماط تفاعل العملاء لتحديد التوقيت والقناة الأنسب لكل شريحة دون إزعاج.',
+    responsibilities: [
+      'تحليل معدلات التجاوب عبر الرسائل النصية والواتساب والاتصال.',
+      'بناء شرائح سلوكية تدعم تخصيص نبرة التواصل الرقمي.',
+      'مشاركة التوصيات السلوكية مع إدارتي التحصيل الرقمي وتجربة العملاء.',
+    ],
+  },
+  {
     id: 'emp-omar',
+    agentId: 'D2-04',
     firstName: 'عمر',
     title: 'أخصائي التحليل التنبؤي',
-    departmentId: 'analytics',
+    departmentId: 'D2',
+    zoneId: 'analytics',
+    managerAgentId: 'D2-01',
     gender: 'male',
     attire: 'suit_charcoal',
     isManager: false,
@@ -374,16 +441,19 @@ export const EMPLOYEES: EmployeeSpec[] = [
     responsibilities: [
       'بناء وتدريب نماذج التقييم الائتماني التحصيلي واحتمالية الالتزام.',
       'اختبار فرضيات جدولة التواصل وأثرها في تسريع السداد.',
-      'التعاون مع إدارة التقنية لنشر النماذج في بيئة الإنتاج.',
+      'التعاون مع إدارة التقنية والذكاء الاصطناعي لنشر النماذج في بيئة الإنتاج.',
     ],
   },
 
-  // 04. إدارة المعالجات المالية (4 مكاتب)
+  // D3 — إدارة المعالجات المالية (4 مكاتب)
   {
     id: 'emp-maha',
+    agentId: 'D3-01',
     firstName: 'مها',
-    title: 'مديرة المعالجات المالية',
-    departmentId: 'financial',
+    title: 'مدير المعالجات المالية',
+    departmentId: 'D3',
+    zoneId: 'financial',
+    managerAgentId: 'CEO-01',
     gender: 'female',
     attire: 'abaya_formal',
     isManager: true,
@@ -394,14 +464,17 @@ export const EMPLOYEES: EmployeeSpec[] = [
     responsibilities: [
       'اعتماد طلبات التسوية والخصومات وإعادة الجدولة وفق مصفوفة الصلاحيات.',
       'ضمان التوازن المالي بين تسهيلات العملاء ومستهدفات السيولة.',
-      'مراجعة الحالات الاستثنائية بالتنسيق مع الشؤون القانونية والجودة.',
+      'مراجعة الحالات الاستثنائية بالتنسيق مع الشؤون القانونية والجودة والرقابة.',
     ],
   },
   {
     id: 'emp-rakan',
+    agentId: 'D3-02',
     firstName: 'راكان',
     title: 'أخصائي التسويات والخصومات',
-    departmentId: 'financial',
+    departmentId: 'D3',
+    zoneId: 'financial',
+    managerAgentId: 'D3-01',
     gender: 'male',
     attire: 'thobe_shemagh',
     isManager: false,
@@ -417,9 +490,12 @@ export const EMPLOYEES: EmployeeSpec[] = [
   },
   {
     id: 'emp-bader',
+    agentId: 'D3-03',
     firstName: 'بدر',
     title: 'أخصائي إعادة الجدولة',
-    departmentId: 'financial',
+    departmentId: 'D3',
+    zoneId: 'financial',
+    managerAgentId: 'D3-01',
     gender: 'male',
     attire: 'suit_navy',
     isManager: false,
@@ -435,9 +511,12 @@ export const EMPLOYEES: EmployeeSpec[] = [
   },
   {
     id: 'emp-dana',
+    agentId: 'D3-04',
     firstName: 'دانة',
-    title: 'أخصائية الإعفاءات والحالات الخاصة',
-    departmentId: 'financial',
+    title: 'أخصائي الإعفاءات والحالات الخاصة',
+    departmentId: 'D3',
+    zoneId: 'financial',
+    managerAgentId: 'D3-01',
     gender: 'female',
     attire: 'blazer_cream',
     isManager: false,
@@ -452,19 +531,22 @@ export const EMPLOYEES: EmployeeSpec[] = [
     ],
   },
 
-  // 05. إدارة تجربة العملاء والشكاوى (4 مكاتب)
+  // D4 — إدارة تجربة العملاء (4 مكاتب)
   {
     id: 'emp-haya',
+    agentId: 'D4-01',
     firstName: 'هيا',
-    title: 'مديرة تجربة العملاء',
-    departmentId: 'cx',
+    title: 'مدير تجربة العملاء',
+    departmentId: 'D4',
+    zoneId: 'cx',
+    managerAgentId: 'CEO-01',
     gender: 'female',
     attire: 'abaya_formal',
     isManager: true,
     screenFocus: 'مؤشر رضا العملاء وسلاسة رحلة التحصيل الرقمية',
     screenMetrics: ['مؤشر الرضا CSAT: 93%', 'زمن الإغلاق: 4.5 ساعات'],
     greeting:
-      'مرحبًا بك في إدارة تجربة العملاء والشكاوى. نحرص على أن تكون تجربة العميل مع المنظومة محترمة وواضحة.',
+      'مرحبًا بك في إدارة تجربة العملاء. نحرص على أن تكون تجربة العميل مع المنظومة محترمة وواضحة.',
     responsibilities: [
       'قياس وتطوير مؤشرات تجربة العميل عبر جميع نقاط التواصل.',
       'الإشراف على معالجة الشكاوى والحد من تكرار أسبابها الجذرية.',
@@ -473,9 +555,12 @@ export const EMPLOYEES: EmployeeSpec[] = [
   },
   {
     id: 'emp-ghada',
+    agentId: 'D4-02',
     firstName: 'غادة',
-    title: 'أخصائية الشكاوى والاعتراضات',
-    departmentId: 'cx',
+    title: 'أخصائي الشكاوى والاعتراضات',
+    departmentId: 'D4',
+    zoneId: 'cx',
+    managerAgentId: 'D4-01',
     gender: 'female',
     attire: 'blazer_slate',
     isManager: false,
@@ -485,15 +570,18 @@ export const EMPLOYEES: EmployeeSpec[] = [
       'أهلًا بك، أستقبل اعتراضات العملاء وأتحقق من صحتها مع الإدارات المعنية لضمان الإنصاف السريع.',
     responsibilities: [
       'تسجيل الشكاوى والاعتراضات وتصنيفها حسب مستوى الأهمية.',
-      'التحقق من سجلات التواصل والفواتير بالتنسيق مع الجودة والمالية.',
+      'التحقق من سجلات التواصل والفواتير بالتنسيق مع الجودة والرقابة والمعالجات المالية.',
       'تزويد العميل برد واضح وموثق خلال المهلة النظامية.',
     ],
   },
   {
     id: 'emp-mashael',
+    agentId: 'D4-03',
     firstName: 'مشاعل',
-    title: 'أخصائية رحلة العميل',
-    departmentId: 'cx',
+    title: 'أخصائي رحلة العميل',
+    departmentId: 'D4',
+    zoneId: 'cx',
+    managerAgentId: 'D4-01',
     gender: 'female',
     attire: 'blazer_cream',
     isManager: false,
@@ -504,14 +592,17 @@ export const EMPLOYEES: EmployeeSpec[] = [
     responsibilities: [
       'رسم خرائط رحلة العميل واكتشاف نقاط الاحتكاك أو الغموض.',
       'اقتراح تحسينات على واجهات السداد والرسائل النصية التفاعلية.',
-      'إجراء اختبارات دورية لتجربة المستخدم بالتعاون مع فريق التقنية.',
+      'إجراء اختبارات دورية لتجربة المستخدم بالتعاون مع إدارة التقنية والذكاء الاصطناعي.',
     ],
   },
   {
     id: 'emp-lamia',
+    agentId: 'D4-04',
     firstName: 'لمياء',
-    title: 'أخصائية رضا العملاء',
-    departmentId: 'cx',
+    title: 'أخصائي رضا العملاء',
+    departmentId: 'D4',
+    zoneId: 'cx',
+    managerAgentId: 'D4-01',
     gender: 'female',
     attire: 'abaya_formal',
     isManager: false,
@@ -526,19 +617,22 @@ export const EMPLOYEES: EmployeeSpec[] = [
     ],
   },
 
-  // 06. إدارة الجودة والرقابة الداخلية (3 مكاتب)
+  // D5 — إدارة الجودة والرقابة (3 مكاتب)
   {
     id: 'emp-mohammed',
+    agentId: 'D5-01',
     firstName: 'محمد',
     title: 'مدير الجودة والرقابة',
-    departmentId: 'quality',
+    departmentId: 'D5',
+    zoneId: 'quality',
+    managerAgentId: 'CEO-01',
     gender: 'male',
     attire: 'thobe_shemagh',
     isManager: true,
     screenFocus: 'مؤشرات الامتثال التشغيلي ومعايير التدقيق الداخلي',
     screenMetrics: ['درجة الامتثال: 98.7%', 'مخالفات حرجة: 0'],
     greeting:
-      'مرحبًا بك في إدارة الجودة والرقابة الداخلية. نضمن هنا أعلى مستويات الانضباط والشفافية في كل عملية.',
+      'مرحبًا بك في إدارة الجودة والرقابة. نضمن هنا أعلى مستويات الانضباط والشفافية في كل عملية.',
     responsibilities: [
       'اعتماد معايير الجودة والرقابة على كافة إجراءات التحصيل والمعالجة.',
       'مراجعة تقارير التدقيق الداخلي وخطط التصحيح الوقائية.',
@@ -547,9 +641,12 @@ export const EMPLOYEES: EmployeeSpec[] = [
   },
   {
     id: 'emp-amal',
+    agentId: 'D5-02',
     firstName: 'أمل',
-    title: 'مراقبة جودة المحادثات',
-    departmentId: 'quality',
+    title: 'مراقب جودة المحادثات',
+    departmentId: 'D5',
+    zoneId: 'quality',
+    managerAgentId: 'D5-01',
     gender: 'female',
     attire: 'abaya_formal',
     isManager: false,
@@ -565,9 +662,12 @@ export const EMPLOYEES: EmployeeSpec[] = [
   },
   {
     id: 'emp-sami',
+    agentId: 'D5-03',
     firstName: 'سامي',
     title: 'مراقب العمليات والصلاحيات',
-    departmentId: 'quality',
+    departmentId: 'D5',
+    zoneId: 'quality',
+    managerAgentId: 'D5-01',
     gender: 'male',
     attire: 'suit_charcoal',
     isManager: false,
@@ -582,12 +682,15 @@ export const EMPLOYEES: EmployeeSpec[] = [
     ],
   },
 
-  // 07. إدارة التقنية والذكاء الاصطناعي (4 مكاتب)
+  // D6 — إدارة التقنية والذكاء الاصطناعي (4 مكاتب)
   {
     id: 'emp-arwa',
+    agentId: 'D6-01',
     firstName: 'أروى',
-    title: 'مديرة التقنية والذكاء الاصطناعي',
-    departmentId: 'tech_ai',
+    title: 'مدير التقنية والذكاء الاصطناعي',
+    departmentId: 'D6',
+    zoneId: 'tech_ai',
+    managerAgentId: 'CEO-01',
     gender: 'female',
     attire: 'blazer_slate',
     isManager: true,
@@ -603,9 +706,12 @@ export const EMPLOYEES: EmployeeSpec[] = [
   },
   {
     id: 'emp-mansour',
+    agentId: 'D6-02',
     firstName: 'منصور',
     title: 'مهندس الوكلاء الرقميين',
-    departmentId: 'tech_ai',
+    departmentId: 'D6',
+    zoneId: 'tech_ai',
+    managerAgentId: 'D6-01',
     gender: 'male',
     attire: 'suit_navy',
     isManager: false,
@@ -621,9 +727,12 @@ export const EMPLOYEES: EmployeeSpec[] = [
   },
   {
     id: 'emp-ziyad',
+    agentId: 'D6-03',
     firstName: 'زياد',
     title: 'أخصائي تكامل الأنظمة',
-    departmentId: 'tech_ai',
+    departmentId: 'D6',
+    zoneId: 'tech_ai',
+    managerAgentId: 'D6-01',
     gender: 'male',
     attire: 'suit_charcoal',
     isManager: false,
@@ -639,9 +748,12 @@ export const EMPLOYEES: EmployeeSpec[] = [
   },
   {
     id: 'emp-abdulrahman',
+    agentId: 'D6-04',
     firstName: 'عبدالرحمن',
     title: 'أخصائي مراقبة الأنظمة',
-    departmentId: 'tech_ai',
+    departmentId: 'D6',
+    zoneId: 'tech_ai',
+    managerAgentId: 'D6-01',
     gender: 'male',
     attire: 'thobe_shemagh',
     isManager: false,
@@ -656,19 +768,22 @@ export const EMPLOYEES: EmployeeSpec[] = [
     ],
   },
 
-  // 08. إدارة المراجعة القانونية (3 مكاتب)
+  // D7 — إدارة الشؤون القانونية (3 مكاتب)
   {
     id: 'emp-yousef',
+    agentId: 'D7-01',
     firstName: 'يوسف',
     title: 'مدير الشؤون القانونية',
-    departmentId: 'legal',
+    departmentId: 'D7',
+    zoneId: 'legal',
+    managerAgentId: 'CEO-01',
     gender: 'male',
     attire: 'thobe_shemagh',
     isManager: true,
     screenFocus: 'الحوكمة القانونية ومراجعة الاتفاقيات والامتثال التشريعي',
     screenMetrics: ['ملفات معتمدة: 64', 'امتثال تنظيمي: 100%'],
     greeting:
-      'مرحبًا بك في إدارة المراجعة القانونية. نضمن توافق كل إجراء رقمي ومالي مع الأنظمة والتشريعات السارية.',
+      'مرحبًا بك في إدارة الشؤون القانونية. نضمن توافق كل إجراء رقمي ومالي مع الأنظمة والتشريعات السارية.',
     responsibilities: [
       'تقديم المشورة القانونية للإدارة العليا وإدارات التحصيل والمعالجات.',
       'اعتماد صيغ الإشعارات القانونية واتفاقيات التسوية والجدولة.',
@@ -676,28 +791,13 @@ export const EMPLOYEES: EmployeeSpec[] = [
     ],
   },
   {
-    id: 'emp-ghaida',
-    firstName: 'غيداء',
-    title: 'أخصائية القضايا والتنفيذ',
-    departmentId: 'legal',
-    gender: 'female',
-    attire: 'abaya_formal',
-    isManager: false,
-    screenFocus: 'متابعة طلبات التنفيذ والسندات التنفيذية الإلكترونية',
-    screenMetrics: ['طلبات تنفيذ: 27', 'متابعة نشطة: 100%'],
-    greeting:
-      'أهلًا بك، أتولى إعداد ومتابعة ملفات القضايا وطلبات التنفيذ بعد استنفاد كافة الحلول الودية.',
-    responsibilities: [
-      'مراجعة اكتمال المستندات النظامية قبل الإحالة إلى التنفيذ.',
-      'متابعة حالة الطلبات عبر المنصات العدلية الإلكترونية.',
-      'التنسيق مع إدارة التحصيل عند مبادرة العميل بالسداد أثناء التنفيذ.',
-    ],
-  },
-  {
     id: 'emp-ibrahim',
+    agentId: 'D7-02',
     firstName: 'إبراهيم',
     title: 'باحث قانوني رقمي',
-    departmentId: 'legal',
+    departmentId: 'D7',
+    zoneId: 'legal',
+    managerAgentId: 'D7-01',
     gender: 'male',
     attire: 'suit_navy',
     isManager: false,
@@ -711,20 +811,44 @@ export const EMPLOYEES: EmployeeSpec[] = [
       'تحديث مصفوفة الامتثال القانوني وتعميم المستجدات على الإدارات.',
     ],
   },
+  {
+    id: 'emp-ghaida',
+    agentId: 'D7-03',
+    firstName: 'غيداء',
+    title: 'أخصائي القضايا والتنفيذ',
+    departmentId: 'D7',
+    zoneId: 'legal',
+    managerAgentId: 'D7-01',
+    gender: 'female',
+    attire: 'abaya_formal',
+    isManager: false,
+    screenFocus: 'متابعة طلبات التنفيذ والسندات التنفيذية الإلكترونية',
+    screenMetrics: ['طلبات تنفيذ: 27', 'متابعة نشطة: 100%'],
+    greeting:
+      'أهلًا بك، أتولى إعداد ومتابعة ملفات القضايا وطلبات التنفيذ بعد استنفاد كافة الحلول الودية.',
+    responsibilities: [
+      'مراجعة اكتمال المستندات النظامية قبل الإحالة إلى التنفيذ.',
+      'متابعة حالة الطلبات عبر المنصات العدلية الإلكترونية.',
+      'التنسيق مع إدارة التحصيل الرقمي عند مبادرة العميل بالسداد أثناء التنفيذ.',
+    ],
+  },
 
-  // 09. إدارة التخطيط ومؤشرات الأداء (3 مكاتب)
+  // D8 — إدارة التخطيط والأداء (3 مكاتب)
   {
     id: 'emp-ahmed',
+    agentId: 'D8-01',
     firstName: 'أحمد',
     title: 'مدير التخطيط والأداء',
-    departmentId: 'planning',
+    departmentId: 'D8',
+    zoneId: 'planning',
+    managerAgentId: 'CEO-01',
     gender: 'male',
     attire: 'thobe_shemagh',
     isManager: true,
     screenFocus: 'خارطة الأهداف الاستراتيجية ومؤشرات الكفاءة الربعية',
     screenMetrics: ['إنجاز الخطة: 93%', 'مؤشرات خضراء: 16/18'],
     greeting:
-      'أهلًا بك في إدارة التخطيط ومؤشرات الأداء. نترجم الرؤية الاستراتيجية إلى أهداف قابلة للقياس والمتابعة.',
+      'أهلًا بك في إدارة التخطيط والأداء. نترجم الرؤية الاستراتيجية إلى أهداف قابلة للقياس والمتابعة.',
     responsibilities: [
       'إعداد الخطط السنوية والربعية وتحديد المستهدفات لكافة الإدارات.',
       'قيادة مراجعات الأداء الدورية وتقديم توصيات التحسين الاستراتيجي.',
@@ -733,9 +857,12 @@ export const EMPLOYEES: EmployeeSpec[] = [
   },
   {
     id: 'emp-mona',
+    agentId: 'D8-02',
     firstName: 'منى',
-    title: 'أخصائية مؤشرات الأداء',
-    departmentId: 'planning',
+    title: 'أخصائي مؤشرات الأداء',
+    departmentId: 'D8',
+    zoneId: 'planning',
+    managerAgentId: 'D8-01',
     gender: 'female',
     attire: 'blazer_cream',
     isManager: false,
@@ -751,9 +878,12 @@ export const EMPLOYEES: EmployeeSpec[] = [
   },
   {
     id: 'emp-talal',
+    agentId: 'D8-03',
     firstName: 'طلال',
     title: 'أخصائي التطوير التنظيمي',
-    departmentId: 'planning',
+    departmentId: 'D8',
+    zoneId: 'planning',
+    managerAgentId: 'D8-01',
     gender: 'male',
     attire: 'suit_navy',
     isManager: false,
@@ -771,14 +901,18 @@ export const EMPLOYEES: EmployeeSpec[] = [
 
 export const TOTAL_EMPLOYEES = EMPLOYEES.length;
 
-export function getDepartmentById(id: ZoneId): DepartmentSpec {
-  return DEPARTMENTS.find((d) => d.id === id) ?? DEPARTMENTS[0];
+export function getDepartmentById(id: ZoneId | DepartmentCode): DepartmentSpec {
+  return DEPARTMENTS.find((d) => d.id === id || d.code === id) ?? DEPARTMENTS[0];
 }
 
-export function getEmployeesByDepartment(id: ZoneId): EmployeeSpec[] {
-  return EMPLOYEES.filter((e) => e.departmentId === id);
+export function getEmployeesByDepartment(id: ZoneId | DepartmentCode): EmployeeSpec[] {
+  return EMPLOYEES.filter((e) => e.zoneId === id || e.departmentId === id);
 }
 
 export function getEmployeeById(id: string): EmployeeSpec | undefined {
   return EMPLOYEES.find((e) => e.id === id);
+}
+
+export function getEmployeeByAgentId(agentId: string): EmployeeSpec | undefined {
+  return EMPLOYEES.find((e) => e.agentId === agentId);
 }

@@ -14,7 +14,7 @@ export interface SuggestedPrompt {
 }
 
 export function getSuggestedPrompts(employee: EmployeeSpec): SuggestedPrompt[] {
-  const dept = getDepartmentById(employee.departmentId);
+  const dept = getDepartmentById(employee.zoneId);
   return [
     {
       id: 'role',
@@ -40,7 +40,7 @@ export function getSuggestedPrompts(employee: EmployeeSpec): SuggestedPrompt[] {
 }
 
 export function generateSimulatedReply(employee: EmployeeSpec, userQuestion: string): string {
-  const dept = getDepartmentById(employee.departmentId);
+  const dept = getDepartmentById(employee.zoneId);
   const q = userQuestion.trim();
 
   if (/مهام|عملك|تعمل|مسؤول|دورك|وظيفتك/.test(q)) {
@@ -56,7 +56,7 @@ export function generateSimulatedReply(employee: EmployeeSpec, userQuestion: str
   }
 
   if (/تعاون|تنسيق|إدارات|تكامل|فريق|إنجازات|مستجدات|ماشي الشغل|تحدي/.test(q)) {
-    if (employee.departmentId === 'ceo') {
+    if (employee.zoneId === 'ceo') {
       return `التنسيق يومي ومباشر بين قادة الإدارات الثماني لمتابعة التحصيل والمعالجات المالية والتقنية وتجربة العملاء، وجميع المؤشرات محدثة أولًا بأول.`;
     }
     return `العمل في ${dept.name} ماشي بوتيرة ممتازة يا سعادة المدير التنفيذي، والتنسيق مستمر مع باقي الإدارات الثماني عبر الممرات والأنظمة الموحدة، ونرفع تقاريرنا الدورية بشكل منتظم للإدارة العليا.`;
@@ -75,7 +75,7 @@ export function generateSimulatedReply(employee: EmployeeSpec, userQuestion: str
 }
 
 export function getInitialMessages(employee: EmployeeSpec): DialogueMessage[] {
-  const dept = getDepartmentById(employee.departmentId);
+  const dept = getDepartmentById(employee.zoneId);
   const roleLine =
     employee.gender === 'female'
       ? `حياك الله يا سعادة المدير التنفيذي، شرفتنا في «${dept.name}». أنا ${employee.firstName} (${employee.title})، وجاهزة لأي استفسار أو توجيه من سعادتك حول سير العمل والمؤشرات.`

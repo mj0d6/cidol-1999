@@ -427,20 +427,20 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     phase: 'transit',
     timeSec: 7.5,
     title: 'الممر الرخامي الأيمن',
-    subtitle: 'التوجه إلى إدارة التحصيل — الجناح الأمامي يمين',
+    subtitle: 'التوجه إلى إدارة التحصيل الرقمي — الجناح الأمامي يمين',
     pos: { x: 7.25, y: 1.75, z: 18.6 },
     lookAt: { x: 11.5, y: 1.85, z: 15.0 },
   },
 
-  // 00:08 – 00:21 — 02. Collections (8 employees)
+  // 00:08 – 00:21 — D1. Collections (8 employees)
   {
     id: 'drone-collections-sign',
     zoneId: 'collections',
     phase: 'sign',
     timeSec: 10.2,
-    title: 'إدارة التحصيل (8 موظفين)',
+    title: 'D1 · إدارة التحصيل الرقمي (8 موظفين)',
     subtitle: 'عرض لوحة الإدارة قبل الدخول لاستعراض المكاتب',
-    signTitle: 'إدارة التحصيل',
+    signTitle: 'إدارة التحصيل الرقمي',
     pos: { x: 13.0, y: 1.92, z: 17.35 },
     lookAt: { x: 13.4, y: 2.38, z: 10.0 },
   },
@@ -449,8 +449,8 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     zoneId: 'collections',
     phase: 'tour',
     timeSec: 13.6,
-    title: 'إدارة التحصيل — مكاتب الإدارة والإشراف',
-    subtitle: 'خالد (مدير التحصيل) · نواف (مشرف التحصيل)',
+    title: 'إدارة التحصيل الرقمي — مكاتب الإدارة والإشراف',
+    subtitle: 'خالد (مدير التحصيل الرقمي) · نواف (مشرف التحصيل الرقمي)',
     pos: { x: 13.0, y: 1.72, z: 14.6 },
     lookAt: { x: 16.8, y: 1.25, z: 11.4 },
   },
@@ -459,7 +459,7 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     zoneId: 'collections',
     phase: 'tour',
     timeSec: 17.6,
-    title: 'إدارة التحصيل — فريق المحصلين الرقميين',
+    title: 'إدارة التحصيل الرقمي — المحصلون الرقميون 01 إلى 06',
     subtitle: 'فهد · تركي · سارة · نورة · ريم · جود',
     pos: { x: 10.3, y: 1.88, z: 14.7 },
     lookAt: { x: 13.1, y: 1.12, z: 10.6 },
@@ -492,8 +492,8 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     zoneId: 'tech_ai',
     phase: 'tour',
     timeSec: 26.6,
-    title: 'إدارة التقنية والذكاء الاصطناعي — مكتب المديرة',
-    subtitle: 'أروى (مديرة التقنية والذكاء الاصطناعي)',
+    title: 'إدارة التقنية والذكاء الاصطناعي — مكتب المدير',
+    subtitle: 'أروى (مدير التقنية والذكاء الاصطناعي)',
     pos: { x: 0.1, y: 1.72, z: 14.2 },
     lookAt: { x: -3.0, y: 1.32, z: 10.2 },
   },
@@ -512,21 +512,21 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     zoneId: 'atrium',
     phase: 'transit',
     timeSec: 33.2,
-    title: 'الانتقال إلى إدارة تحليل المحافظ وجودة البيانات',
+    title: 'الانتقال إلى إدارة البيانات والتحليل',
     subtitle: 'التوجه غربًا عبر الممر الأمامي',
     pos: { x: -5.4, y: 1.76, z: 17.4 },
     lookAt: { x: -14.5, y: 1.9, z: 15.2 },
   },
 
-  // 00:34 – 00:46 — 03. Portfolio Analytics & Data Quality (4 employees)
+  // 00:34 – 00:46 — D2. Data & Analytics (4 employees)
   {
     id: 'drone-analytics-sign',
     zoneId: 'analytics',
     phase: 'sign',
     timeSec: 35.8,
-    title: 'إدارة تحليل المحافظ وجودة البيانات (4 موظفين)',
+    title: 'D2 · إدارة البيانات والتحليل (4 موظفين)',
     subtitle: 'عرض لوحة الإدارة فوق البوابة الزجاجية',
-    signTitle: 'إدارة تحليل المحافظ وجودة البيانات',
+    signTitle: 'إدارة البيانات والتحليل',
     pos: { x: -14.5, y: 1.94, z: 17.6 },
     lookAt: { x: -14.5, y: 2.4, z: 15.0 },
   },
@@ -535,7 +535,7 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     zoneId: 'analytics',
     phase: 'tour',
     timeSec: 39.2,
-    title: 'تحليل المحافظ — مكتب مدير البيانات وشاشات المؤشرات',
+    title: 'البيانات والتحليل — مكتب المدير وشاشات المؤشرات',
     subtitle: 'عبدالعزيز (مدير البيانات والتحليل)',
     pos: { x: -14.4, y: 1.72, z: 14.5 },
     lookAt: { x: -17.2, y: 1.38, z: 10.1 },
@@ -545,8 +545,8 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     zoneId: 'analytics',
     phase: 'tour',
     timeSec: 42.6,
-    title: 'تحليل المحافظ — فريق المحللين',
-    subtitle: 'ليان · فيصل · عمر',
+    title: 'البيانات والتحليل — فريق المحللين',
+    subtitle: 'فيصل · ليان · عمر',
     pos: { x: -13.8, y: 1.72, z: 14.6 },
     lookAt: { x: -12.0, y: 1.2, z: 11.2 },
   },
@@ -556,20 +556,20 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     phase: 'transit',
     timeSec: 46.0,
     title: 'الممر الرخامي الأيسر',
-    subtitle: 'الانتقال إلى الصف الأوسط — إدارة الجودة والرقابة الداخلية',
+    subtitle: 'الانتقال إلى الصف الأوسط — إدارة الجودة والرقابة',
     pos: { x: -7.25, y: 1.78, z: 12.0 },
     lookAt: { x: -12.5, y: 1.85, z: 4.5 },
   },
 
-  // 00:46 – 00:59 — 06. Quality & Internal Control (3 employees)
+  // 00:46 – 00:59 — D5. Quality & Control (3 employees)
   {
     id: 'drone-quality-sign',
     zoneId: 'quality',
     phase: 'sign',
     timeSec: 49.0,
-    title: 'إدارة الجودة والرقابة الداخلية (3 موظفين)',
+    title: 'D5 · إدارة الجودة والرقابة (3 موظفين)',
     subtitle: 'عرض لوحة الإدارة والواجهات الداخلية',
-    signTitle: 'إدارة الجودة والرقابة الداخلية',
+    signTitle: 'إدارة الجودة والرقابة',
     pos: { x: -14.3, y: 1.88, z: 6.2 },
     lookAt: { x: -14.5, y: 2.12, z: -1.0 },
   },
@@ -598,21 +598,21 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     zoneId: 'atrium',
     phase: 'transit',
     timeSec: 58.8,
-    title: 'الممر الأوسط — نحو المراجعة القانونية',
+    title: 'الممر الأوسط — نحو الشؤون القانونية',
     subtitle: 'الانتقال السلس بين الأجنحة الوسطى',
     pos: { x: -6.8, y: 1.76, z: 5.8 },
     lookAt: { x: 0, y: 2.0, z: 3.5 },
   },
 
-  // 00:59 – 01:11 — 08. Legal Review (3 employees)
+  // 00:59 – 01:11 — D7. Legal Affairs (3 employees)
   {
     id: 'drone-legal-sign',
     zoneId: 'legal',
     phase: 'sign',
     timeSec: 61.4,
-    title: 'إدارة المراجعة القانونية (3 موظفين)',
+    title: 'D7 · إدارة الشؤون القانونية (3 موظفين)',
     subtitle: 'عرض لوحة الإدارة وبوابة الشؤون القانونية',
-    signTitle: 'إدارة المراجعة القانونية',
+    signTitle: 'إدارة الشؤون القانونية',
     pos: { x: 0, y: 1.94, z: 6.2 },
     lookAt: { x: 0, y: 2.38, z: 3.5 },
   },
@@ -621,7 +621,7 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     zoneId: 'legal',
     phase: 'tour',
     timeSec: 64.6,
-    title: 'المراجعة القانونية — مكتب المدير',
+    title: 'الشؤون القانونية — مكتب المدير',
     subtitle: 'يوسف (مدير الشؤون القانونية)',
     pos: { x: 0.1, y: 1.72, z: 3.1 },
     lookAt: { x: -3.0, y: 1.3, z: -1.2 },
@@ -631,8 +631,8 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     zoneId: 'legal',
     phase: 'tour',
     timeSec: 68.0,
-    title: 'المراجعة القانونية — فريق القضايا والبحث',
-    subtitle: 'غيداء · إبراهيم',
+    title: 'الشؤون القانونية — فريق البحث والتنفيذ',
+    subtitle: 'إبراهيم · غيداء',
     pos: { x: 0.8, y: 1.72, z: 3.1 },
     lookAt: { x: 2.1, y: 1.22, z: -1.2 },
   },
@@ -647,15 +647,15 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     lookAt: { x: 14.5, y: 1.95, z: 3.5 },
   },
 
-  // 01:11 – 01:24 — 05. Customer Experience & Complaints (4 employees)
+  // 01:11 – 01:24 — D4. Customer Experience (4 employees)
   {
     id: 'drone-cx-sign',
     zoneId: 'cx',
     phase: 'sign',
     timeSec: 73.6,
-    title: 'إدارة تجربة العملاء والشكاوى (4 موظفين)',
+    title: 'D4 · إدارة تجربة العملاء (4 موظفين)',
     subtitle: 'عرض لوحة الإدارة واستعراض مكاتب الخدمة',
-    signTitle: 'إدارة تجربة العملاء والشكاوى',
+    signTitle: 'إدارة تجربة العملاء',
     pos: { x: 14.5, y: 1.88, z: 6.2 },
     lookAt: { x: 14.5, y: 2.1, z: -1.0 },
   },
@@ -664,8 +664,8 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     zoneId: 'cx',
     phase: 'tour',
     timeSec: 76.8,
-    title: 'تجربة العملاء — مكتب المديرة',
-    subtitle: 'هيا (مديرة تجربة العملاء)',
+    title: 'تجربة العملاء — مكتب المدير',
+    subtitle: 'هيا (مدير تجربة العملاء)',
     pos: { x: 14.2, y: 1.72, z: 3.1 },
     lookAt: { x: 11.4, y: 1.3, z: -1.2 },
   },
@@ -690,13 +690,13 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     lookAt: { x: 12.5, y: 1.95, z: -6.8 },
   },
 
-  // 01:24 – 01:36 — 04. Financial Treatments (4 employees)
+  // 01:24 – 01:36 — D3. Financial Treatments (4 employees)
   {
     id: 'drone-financial-sign',
     zoneId: 'financial',
     phase: 'sign',
     timeSec: 86.0,
-    title: 'إدارة المعالجات المالية (4 موظفين)',
+    title: 'D3 · إدارة المعالجات المالية (4 موظفين)',
     subtitle: 'عرض لوحة الإدارة وبوابة المعالجات المالية',
     signTitle: 'إدارة المعالجات المالية',
     pos: { x: 14.5, y: 1.94, z: -5.3 },
@@ -707,8 +707,8 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     zoneId: 'financial',
     phase: 'tour',
     timeSec: 89.2,
-    title: 'المعالجات المالية — مكتب المديرة',
-    subtitle: 'مها (مديرة المعالجات المالية)',
+    title: 'المعالجات المالية — مكتب المدير',
+    subtitle: 'مها (مدير المعالجات المالية)',
     pos: { x: 14.4, y: 1.72, z: -8.3 },
     lookAt: { x: 11.4, y: 1.3, z: -12.6 },
   },
@@ -727,21 +727,21 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     zoneId: 'atrium',
     phase: 'transit',
     timeSec: 95.6,
-    title: 'الممر الخلفي — نحو التخطيط ومؤشرات الأداء',
+    title: 'الممر الخلفي — نحو التخطيط والأداء',
     subtitle: 'الانتقال إلى الجناح الخلفي الأوسط',
     pos: { x: 7.25, y: 1.76, z: -5.75 },
     lookAt: { x: 0, y: 1.95, z: -7.6 },
   },
 
-  // 01:36 – 01:48 — 09. Planning & KPIs (3 employees)
+  // 01:36 – 01:48 — D8. Planning & Performance (3 employees)
   {
     id: 'drone-planning-sign',
     zoneId: 'planning',
     phase: 'sign',
     timeSec: 98.2,
-    title: 'إدارة التخطيط ومؤشرات الأداء (3 موظفين)',
+    title: 'D8 · إدارة التخطيط والأداء (3 موظفين)',
     subtitle: 'عرض لوحة الإدارة ومدخل التخطيط الاستراتيجي',
-    signTitle: 'إدارة التخطيط ومؤشرات الأداء',
+    signTitle: 'إدارة التخطيط والأداء',
     pos: { x: 0, y: 1.94, z: -5.3 },
     lookAt: { x: 0, y: 2.38, z: -7.8 },
   },
@@ -750,7 +750,7 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     zoneId: 'planning',
     phase: 'tour',
     timeSec: 101.4,
-    title: 'التخطيط ومؤشرات الأداء — مكتب المدير ولوحة KPIs',
+    title: 'التخطيط والأداء — مكتب المدير ولوحة KPIs',
     subtitle: 'أحمد (مدير التخطيط والأداء)',
     pos: { x: 0.1, y: 1.72, z: -8.3 },
     lookAt: { x: -3.0, y: 1.38, z: -12.6 },
@@ -760,7 +760,7 @@ export const DRONE_KEYFRAMES: DroneKeyframe[] = [
     zoneId: 'planning',
     phase: 'tour',
     timeSec: 104.8,
-    title: 'التخطيط ومؤشرات الأداء — فريق المؤشرات والتطوير',
+    title: 'التخطيط والأداء — فريق المؤشرات والتطوير',
     subtitle: 'منى · طلال',
     pos: { x: 0.8, y: 1.72, z: -8.3 },
     lookAt: { x: 2.0, y: 1.22, z: -12.5 },
@@ -1005,19 +1005,22 @@ export function buildGuidedDronePath(
     }
   };
 
-  const startY = Math.max(1.65, Math.min(from.y, 4.2));
-  pushUnique({ x: from.x, y: startY, z: from.z });
+  const startX = Number.isFinite(from.x) ? from.x : 0;
+  const startZ = Number.isFinite(from.z) ? from.z : 30.8;
+  const rawFromY = Number.isFinite(from.y) ? from.y : 2.25;
+  const startY = Math.max(1.65, Math.min(rawFromY, 4.2));
+  pushUnique({ x: startX, y: startY, z: startZ });
 
   // If starting from elevated aerial/isometric height, transition smoothly down toward corridor level
-  if (from.y > 5.0) {
+  if (rawFromY > 5.0) {
     pushUnique({
-      x: from.x * 0.45,
+      x: startX * 0.45,
       y: 2.8,
-      z: Math.max(-6, Math.min(18.5, from.z * 0.6)),
+      z: Math.max(-6, Math.min(18.5, startZ * 0.6)),
     });
   }
 
-  let curX = from.x;
+  let curX = startX;
   let curCorridorZ = 17.35;
 
   // 1. Exit current pavilion cleanly through its open doorway if inside one
@@ -1030,15 +1033,15 @@ export function buildGuidedDronePath(
     curX = sDoorX;
   } else if (startZoneId === 'atrium') {
     // If outside reception / main entrance, pass smoothly around reception via turnstile corridor x = ±7.25
-    if (from.z > 19.3) {
-      const turnstileX = from.x >= 0 ? 7.25 : -7.25;
+    if (startZ > 19.3) {
+      const turnstileX = startX >= 0 ? 7.25 : -7.25;
       pushUnique({ x: turnstileX, y: 1.9, z: 22.6 });
       pushUnique({ x: turnstileX, y: 1.94, z: 18.8 });
       curX = turnstileX;
       curCorridorZ = 17.35;
-    } else if (from.z < -4.5) {
+    } else if (startZ < -4.5) {
       curCorridorZ = -5.65;
-    } else if (from.z < 6.8) {
+    } else if (startZ < 6.8) {
       curCorridorZ = 5.85;
     } else {
       curCorridorZ = 17.35;
@@ -1086,9 +1089,15 @@ export function buildGuidedDronePath(
     pushUnique({ x: destPos.x, y: destPos.y, z: destPos.z });
   }
 
-  // Ensure CatmullRomCurve3 always has >= 2 distinct points
+  // Ensure final point is distinct and non-degenerate if already at destination
   if (rawPoints.length < 2) {
-    rawPoints.push({ x: destPos.x, y: destPos.y, z: destPos.z });
+    const last = rawPoints[rawPoints.length - 1];
+    const dist = Math.hypot(destPos.x - last.x, destPos.y - last.y, destPos.z - last.z);
+    if (dist > 0.05) {
+      rawPoints.push({ x: destPos.x, y: destPos.y, z: destPos.z });
+    } else {
+      rawPoints.push({ x: destPos.x, y: destPos.y, z: destPos.z + 0.25 });
+    }
   }
 
   let totalLen = 0;
@@ -1098,7 +1107,7 @@ export function buildGuidedDronePath(
     totalLen += Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z);
   }
 
-  const durationSec = Math.max(1.8, Math.min(6.4, totalLen / 5.4));
+  const durationSec = Math.max(1.2, Math.min(6.4, totalLen / 5.4));
 
   return {
     waypoints: rawPoints,

@@ -2,12 +2,23 @@ import * as THREE from 'three';
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js';
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js';
 import { DESKS, ROOMS, WALL_SEGMENTS } from '../architecture/floorplan';
+import { detectQualityProfile, type QualityProfile } from './environment';
 import { TextureLibrary } from './textures';
 
 export interface BuildingSceneResult {
   root: THREE.Group;
   skylightRoofGroup: THREE.Group;
+  updateAnimations: (elapsedSec: number) => void;
   dispose: () => void;
+}
+
+interface AnimatedFoliageNode {
+  group: THREE.Object3D;
+  baseRotX: number;
+  baseRotZ: number;
+  phase: number;
+  amplitude: number;
+  speed: number;
 }
 
 // Curved 3D arched pinnate palm frond geometry (deformed cleanly along parabolic arc)
@@ -19,7 +30,6 @@ function createArchedFrondGeometry(width: number, length: number, droop: number)
     const y = pos.getY(i);
     const t = Math.max(0, Math.min(1, y / length));
     const x = pos.getX(i);
-    // Gentle forward arch + slight V-fold across leaflet width
     const zArch = Math.pow(t, 1.55) * droop;
     const yLift = y * (1 - 0.16 * t * t);
     const vFold = Math.abs(x) * 0.18;
@@ -30,17 +40,23 @@ function createArchedFrondGeometry(width: number, length: number, droop: number)
   return geo;
 }
 
-function createBotanicalPalm(
-  height: number,
-  potMat: THREE.Material,
-  soilMat: THREE.Material,
-  frondMatA: THREE.Material,
-  frondMatB: THREE.Material,
-  disposables: Array<{ dispose: () => void }>
-): THREE.Group {
-  const plant = new THREE.Group();
+interface PalmGeoEntry {
+  potGeo: THREE.LatheGeometry;
+  soilGeo: THREE.CircleGeometry;
+  stemGeo: THREE.CylinderGeometry;
+  innerGeo: THREE.PlaneGeometry;
+  outerGeo: THREE.PlaneGeometry;
+}
 
-  // Sleek glossy white tapered architectural ceramic planter
+function getPalmGeos(
+  height: number,
+  cache: Map<number, PalmGeoEntry>,
+  disposables: Array<{ dispose: () => void }>
+): PalmGeoEntry {
+  const key = Math.round(height * 100);
+  const existing = cache.get(key);
+  if (existing) return existing;
+
   const potH = height * 0.35;
   const botR = height * 0.086;
   const topR = height * 0.132;
@@ -53,63 +69,142 @@ function createBotanicalPalm(
     new THREE.Vector2(topR * 0.86, potH * 0.94),
     new THREE.Vector2(0, potH * 0.94),
   ];
-  const potGeo = new THREE.LatheGeometry(potPoints, 18);
-  disposables.push(potGeo);
+  const potGeo = new THREE.LatheGeometry(potPoints, 16);
+  const soilGeo = new THREE.CircleGeometry(topR * 0.86, 14);
+  const stemH = height * 0.16;
+  const stemGeo = new THREE.CylinderGeometry(topR * 0.19, topR * 0.27, stemH, 8);
+  const innerLen = height * 0.66;
+  const outerLen = height * 0.55;
+  const innerGeo = createArchedFrondGeometry(innerLen * 0.52, innerLen, innerLen * 0.28);
+  const outerGeo = createArchedFrondGeometry(outerLen * 0.56, outerLen, outerLen * 0.48);
+
+  disposables.push(potGeo, soilGeo, stemGeo, innerGeo, outerGeo);
+  const entry = { potGeo, soilGeo, stemGeo, innerGeo, outerGeo };
+  cache.set(key, entry);
+  return entry;
+}
+
+function createBotanicalPalm(
+  height: number,
+  potMat: THREE.Material,
+  soilMat: THREE.Material,
+  barkMat: THREE.Material,
+  frondMatA: THREE.Material,
+  frondMatB: THREE.Material,
+  animatedFoliage: AnimatedFoliageNode[],
+  palmCache: Map<number, PalmGeoEntry>,
+  disposables: Array<{ dispose: () => void }>,
+  swayAmp = 0.012,
+  phase = 0,
+  castPropShadows = false
+): THREE.Group {
+  const plant = new THREE.Group();
+  const potH = height * 0.35;
+  const topR = height * 0.132;
+  const stemH = height * 0.16;
+  const { potGeo, soilGeo, stemGeo, innerGeo, outerGeo } = getPalmGeos(height, palmCache, disposables);
+
   const pot = new THREE.Mesh(potGeo, potMat);
-  pot.castShadow = true;
-  pot.receiveShadow = true;
+  pot.castShadow = castPropShadows;
+  pot.receiveShadow = castPropShadows;
   plant.add(pot);
 
-  const soilGeo = new THREE.CircleGeometry(topR * 0.86, 16);
-  disposables.push(soilGeo);
   const soil = new THREE.Mesh(soilGeo, soilMat);
   soil.rotation.x = -Math.PI / 2;
   soil.position.y = potH * 0.945;
   plant.add(soil);
 
-  // Two tiers of multi-angled pinnate fronds with realistic alpha-cutout blades
-  const innerLen = height * 0.68;
-  const outerLen = height * 0.56;
-  const innerGeo = createArchedFrondGeometry(innerLen * 0.52, innerLen, innerLen * 0.28);
-  const outerGeo = createArchedFrondGeometry(outerLen * 0.56, outerLen, outerLen * 0.48);
-  disposables.push(innerGeo, outerGeo);
+  // Subtle ringed palm trunk crown emerging cleanly from soil
+  const stem = new THREE.Mesh(stemGeo, barkMat);
+  stem.position.y = potH * 0.92 + stemH * 0.45;
+  stem.castShadow = castPropShadows;
+  plant.add(stem);
 
-  // Inner upright fountain fronds (6)
+  const crownPivot = new THREE.Group();
+  crownPivot.position.y = potH * 0.9 + stemH * 0.75;
+  plant.add(crownPivot);
+
   for (let i = 0; i < 6; i++) {
     const yaw = (i / 6) * Math.PI * 2 + 0.2;
     const frond = new THREE.Mesh(innerGeo, i % 2 === 0 ? frondMatA : frondMatB);
-    frond.position.set(Math.cos(yaw) * topR * 0.18, potH * 0.9, Math.sin(yaw) * topR * 0.18);
+    frond.position.set(Math.cos(yaw) * topR * 0.12, 0, Math.sin(yaw) * topR * 0.12);
     frond.rotation.order = 'YXZ';
     frond.rotation.y = yaw;
-    frond.rotation.x = 0.16 + (i % 2) * 0.08;
-    plant.add(frond);
+    frond.rotation.x = 0.15 + (i % 2) * 0.08;
+    crownPivot.add(frond);
   }
 
-  // Outer gracefully arching canopy fronds (10)
   for (let i = 0; i < 10; i++) {
     const yaw = (i / 10) * Math.PI * 2 + 0.11;
     const frond = new THREE.Mesh(outerGeo, i % 2 === 0 ? frondMatB : frondMatA);
-    frond.position.set(Math.cos(yaw) * topR * 0.34, potH * 0.88, Math.sin(yaw) * topR * 0.34);
+    frond.position.set(Math.cos(yaw) * topR * 0.22, -0.02, Math.sin(yaw) * topR * 0.22);
     frond.rotation.order = 'YXZ';
     frond.rotation.y = yaw;
-    frond.rotation.x = 0.44 + (i % 3) * 0.11;
-    plant.add(frond);
+    frond.rotation.x = 0.43 + (i % 3) * 0.11;
+    crownPivot.add(frond);
   }
+
+  animatedFoliage.push({
+    group: crownPivot,
+    baseRotX: 0,
+    baseRotZ: 0,
+    phase,
+    amplitude: swayAmp,
+    speed: swayAmp > 0.02 ? 1.15 : 0.72,
+  });
 
   return plant;
 }
 
+interface PropGeoPool {
+  ivyPotGeo: THREE.CylinderGeometry;
+  ivyCrownGeo: THREE.PlaneGeometry;
+  ivyDrapeGeo: THREE.PlaneGeometry;
+  armBaseGeo: THREE.BoxGeometry;
+  armCushionGeo: THREE.BoxGeometry;
+  armBackGeo: THREE.BoxGeometry;
+  armLumbarGeo: THREE.BoxGeometry;
+  armSideGeo: THREE.BoxGeometry;
+  binderBodyGeo: THREE.BoxGeometry;
+  binderSpineGeo: THREE.BoxGeometry;
+  trophyBaseGeo: THREE.BoxGeometry;
+  trophyStemGeo: THREE.CylinderGeometry;
+  trophyRingGeo: THREE.TorusGeometry;
+  trophyCupGeo: THREE.CylinderGeometry;
+}
+
+function createPropGeoPool(disposables: Array<{ dispose: () => void }>): PropGeoPool {
+  const pool: PropGeoPool = {
+    ivyPotGeo: new THREE.CylinderGeometry(0.08, 0.06, 0.13, 10),
+    ivyCrownGeo: new THREE.PlaneGeometry(0.28, 0.24),
+    ivyDrapeGeo: new THREE.PlaneGeometry(0.28, 0.36),
+    armBaseGeo: new THREE.BoxGeometry(0.84, 0.12, 0.82),
+    armCushionGeo: new THREE.BoxGeometry(0.76, 0.22, 0.74),
+    armBackGeo: new THREE.BoxGeometry(0.84, 0.56, 0.18),
+    armLumbarGeo: new THREE.BoxGeometry(0.46, 0.24, 0.1),
+    armSideGeo: new THREE.BoxGeometry(0.14, 0.38, 0.74),
+    binderBodyGeo: new THREE.BoxGeometry(0.064, 0.27, 0.21),
+    binderSpineGeo: new THREE.BoxGeometry(0.04, 0.062, 0.01),
+    trophyBaseGeo: new THREE.BoxGeometry(0.086, 0.048, 0.086),
+    trophyStemGeo: new THREE.CylinderGeometry(0.016, 0.024, 0.085, 8),
+    trophyRingGeo: new THREE.TorusGeometry(0.062, 0.01, 6, 16),
+    trophyCupGeo: new THREE.CylinderGeometry(0.048, 0.02, 0.085, 10),
+  };
+  disposables.push(...Object.values(pool));
+  return pool;
+}
+
 function createTrailingIvyCluster(
   potMat: THREE.Material,
-  ivyMat: THREE.Material
+  ivyMat: THREE.Material,
+  pool: PropGeoPool
 ): THREE.Group {
   const g = new THREE.Group();
-  const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.06, 0.13, 12), potMat);
+  const pot = new THREE.Mesh(pool.ivyPotGeo, potMat);
   pot.position.y = 0.065;
   g.add(pot);
 
-  // Two cascading draped ivy curtains + top crown foliage
-  const topCrown = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.24), ivyMat);
+  const topCrown = new THREE.Mesh(pool.ivyCrownGeo, ivyMat);
   topCrown.position.set(0, 0.16, 0.04);
   topCrown.rotation.x = -0.35;
   g.add(topCrown);
@@ -118,7 +213,7 @@ function createTrailingIvyCluster(
     [-0.03, -0.18],
     [0.03, 0.18],
   ]) {
-    const drape = new THREE.Mesh(new THREE.PlaneGeometry(0.28, 0.36), ivyMat);
+    const drape = new THREE.Mesh(pool.ivyDrapeGeo, ivyMat);
     drape.position.set(ox, -0.02, 0.095);
     drape.rotation.set(-0.08, rotY, 0);
     g.add(drape);
@@ -126,31 +221,43 @@ function createTrailingIvyCluster(
   return g;
 }
 
-function createArmchair(fabricMat: THREE.Material, woodMat: THREE.Material): THREE.Group {
+function createArmchair(
+  fabricMat: THREE.Material,
+  woodMat: THREE.Material,
+  pillowMat: THREE.Material,
+  pool: PropGeoPool,
+  castPropShadows = false
+): THREE.Group {
   const chair = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.12, 0.82), woodMat);
+  const base = new THREE.Mesh(pool.armBaseGeo, woodMat);
   base.position.y = 0.1;
   chair.add(base);
 
-  const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.22, 0.74), fabricMat);
+  const cushion = new THREE.Mesh(pool.armCushionGeo, fabricMat);
   cushion.position.set(0, 0.27, 0.02);
-  cushion.castShadow = true;
+  cushion.castShadow = castPropShadows;
+  cushion.receiveShadow = castPropShadows;
   chair.add(cushion);
 
-  const back = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.56, 0.18), fabricMat);
+  const back = new THREE.Mesh(pool.armBackGeo, fabricMat);
   back.position.set(0, 0.52, -0.32);
-  back.castShadow = true;
+  back.castShadow = castPropShadows;
   chair.add(back);
 
+  const lumbar = new THREE.Mesh(pool.armLumbarGeo, pillowMat);
+  lumbar.position.set(0, 0.44, -0.18);
+  lumbar.rotation.x = -0.18;
+  chair.add(lumbar);
+
   for (const sx of [-0.36, 0.36]) {
-    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.38, 0.74), fabricMat);
+    const arm = new THREE.Mesh(pool.armSideGeo, fabricMat);
     arm.position.set(sx, 0.42, 0);
     chair.add(arm);
   }
   return chair;
 }
 
-// Sleek Frameless Tempered Glass Door Leaf with Vertical Bronze Pull Handles (Zero Chunky Bars)
+// Sleek Frameless Tempered Glass Door Leaf with Vertical Bronze Pull Handles + Mounting Standoffs
 function createGlassDoorLeaf(
   width: number,
   height: number,
@@ -168,18 +275,24 @@ function createGlassDoorLeaf(
   leaf.renderOrder = 3;
   pivot.add(leaf);
 
-  // Subtle corner patch hinges only (no full-width dark steel bars)
+  // Subtle corner hydraulic pivot patches
   for (const py of [0.03, height - 0.03]) {
-    const patch = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.045, 0.028), bronzeMat);
-    patch.position.set(dir * 0.04, py, 0);
+    const patch = new THREE.Mesh(new THREE.BoxGeometry(0.088, 0.046, 0.028), bronzeMat);
+    patch.position.set(dir * 0.044, py, 0);
     pivot.add(patch);
   }
 
   const handleX = dir * (width - 0.13);
   for (const hz of [0.042, -0.042]) {
-    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.02, 8), bronzeMat);
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 1.02, 10), bronzeMat);
     handle.position.set(handleX, 1.15, hz);
     pivot.add(handle);
+  }
+  for (const hy of [0.78, 1.52]) {
+    const standoff = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 0.086, 8), bronzeMat);
+    standoff.rotation.x = Math.PI / 2;
+    standoff.position.set(handleX, hy, 0);
+    pivot.add(standoff);
   }
 
   return pivot;
@@ -188,44 +301,45 @@ function createGlassDoorLeaf(
 function createBinderRow(
   count: number,
   binderMat: THREE.Material,
-  labelMat: THREE.Material
+  labelMat: THREE.Material,
+  pool: PropGeoPool
 ): THREE.Group {
   const g = new THREE.Group();
   for (let i = 0; i < count; i++) {
     const bx = (i - (count - 1) / 2) * 0.082;
-    const binder = new THREE.Mesh(new THREE.BoxGeometry(0.064, 0.27, 0.21), binderMat);
+    const binder = new THREE.Mesh(pool.binderBodyGeo, binderMat);
     binder.position.set(bx, 0.135, 0);
     g.add(binder);
-    const spineLabel = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.062, 0.01), labelMat);
+    const spineLabel = new THREE.Mesh(pool.binderSpineGeo, labelMat);
     spineLabel.position.set(bx, 0.195, 0.107);
     g.add(spineLabel);
   }
   return g;
 }
 
-function createGoldTrophy(goldMat: THREE.Material, baseMat: THREE.Material): THREE.Group {
+function createGoldTrophy(goldMat: THREE.Material, baseMat: THREE.Material, pool: PropGeoPool): THREE.Group {
   const t = new THREE.Group();
-  const base = new THREE.Mesh(new THREE.BoxGeometry(0.086, 0.048, 0.086), baseMat);
+  const base = new THREE.Mesh(pool.trophyBaseGeo, baseMat);
   base.position.y = 0.024;
   t.add(base);
-  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.024, 0.085, 10), goldMat);
+  const stem = new THREE.Mesh(pool.trophyStemGeo, goldMat);
   stem.position.y = 0.086;
   t.add(stem);
-  const ring = new THREE.Mesh(new THREE.TorusGeometry(0.062, 0.01, 8, 20), goldMat);
+  const ring = new THREE.Mesh(pool.trophyRingGeo, goldMat);
   ring.position.y = 0.185;
   t.add(ring);
-  const cup = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.02, 0.085, 12), goldMat);
+  const cup = new THREE.Mesh(pool.trophyCupGeo, goldMat);
   cup.position.y = 0.175;
   t.add(cup);
   return t;
 }
 
-// Normal-Blended Amber Wall Halo (creates authentic golden backlit glow even on bright marble!)
+// Normal-Blended Amber Wall Halo (calibrated subtle architectural backlight without washing out contrast)
 function createAmberWallHalo(
   width: number,
   height: number,
   amberHaloTexture: THREE.Texture,
-  opacity = 0.85
+  opacity = 0.62
 ): THREE.Mesh {
   const mat = new THREE.MeshBasicMaterial({
     map: amberHaloTexture,
@@ -244,7 +358,7 @@ function createWarmAdditiveHalo(
   width: number,
   height: number,
   haloTexture: THREE.Texture,
-  opacity = 0.48
+  opacity = 0.16
 ): THREE.Mesh {
   const mat = new THREE.MeshBasicMaterial({
     map: haloTexture,
@@ -259,7 +373,7 @@ function createWarmAdditiveHalo(
   return mesh;
 }
 
-// Decorative Seated Realistic Lobby Person (Receptionists & Lounge Visitors; not part of 34 interactive employees)
+// Decorative Seated Realistic Lobby Person (Saudi Thobe+Shemagh+Iqal or Formal Abaya+Hijab)
 function createSeatedLobbyPerson(
   kind: 'male_thobe' | 'female_abaya',
   textures: TextureLibrary
@@ -267,23 +381,37 @@ function createSeatedLobbyPerson(
   const g = new THREE.Group();
   const isFemale = kind === 'female_abaya';
 
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xc9926d, roughness: 0.62 });
+  const skinMat = new THREE.MeshStandardMaterial({
+    color: 0xc9926d,
+    normalMap: textures.skinNormal,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughnessMap: textures.skinRoughness,
+    roughness: 0.62,
+  });
   const robeMat = new THREE.MeshStandardMaterial({
-    color: isFemale ? 0x16171c : 0xf4f0e8,
-    roughness: 0.72,
+    map: isFemale ? textures.suitDarkTwill : textures.suitCreamTwill,
+    normalMap: textures.fabricNormal,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughnessMap: textures.fabricRoughness,
+    color: isFemale ? 0x3b3e46 : 0xf6f3ec,
+    roughness: 0.78,
   });
   const faceMat = new THREE.MeshStandardMaterial({
     map: isFemale ? textures.faceFemale : textures.faceMaleBeard,
+    normalMap: textures.skinNormal,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughnessMap: textures.skinRoughness,
     roughness: 0.56,
   });
   const shemaghMat = new THREE.MeshStandardMaterial({
     map: textures.shemaghWeave,
-    roughness: 0.74,
+    normalMap: textures.shemaghNormal,
+    normalScale: new THREE.Vector2(0.36, 0.36),
+    roughness: 0.78,
   });
-  const iqalMat = new THREE.MeshStandardMaterial({ color: 0x121215, roughness: 0.5 });
+  const iqalMat = new THREE.MeshStandardMaterial({ color: 0x121215, roughness: 0.48 });
 
-  // Seated lap & thighs
-  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.17, 12, 10), robeMat);
+  const pelvis = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 10), robeMat);
   pelvis.scale.set(1.05, 0.52, 0.92);
   pelvis.position.set(0, 0.47, 0.02);
   g.add(pelvis);
@@ -295,30 +423,27 @@ function createSeatedLobbyPerson(
     g.add(thigh);
   }
 
-  // Torso
-  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.132, 0.44, 14), robeMat);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.148, 0.132, 0.44, 16), robeMat);
   torso.scale.set(1.12, 1.0, 0.68);
   torso.position.set(0, 0.7, -0.02);
   torso.castShadow = true;
   g.add(torso);
 
-  // Arms resting forward naturally
   for (const side of [-1, 1]) {
     const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.036, 0.24, 6, 8), robeMat);
     arm.position.set(side * 0.17, 0.74, 0.04);
     arm.rotation.set(-0.48, 0, side * 0.1);
     g.add(arm);
-    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.03, 8, 8), skinMat);
+    const hand = new THREE.Mesh(new THREE.SphereGeometry(0.03, 10, 8), skinMat);
     hand.position.set(side * 0.14, 0.63, 0.2);
     g.add(hand);
   }
 
-  // Neck & Head
   const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.045, 0.085, 12), skinMat);
   neck.position.set(0, 0.96, 0);
   g.add(neck);
 
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.082, 20, 16), faceMat);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.082, 22, 18), faceMat);
   head.rotation.y = -Math.PI / 2;
   head.scale.set(0.92, 1.08, 0.86);
   head.position.set(0, 1.08, 0.01);
@@ -327,12 +452,12 @@ function createSeatedLobbyPerson(
 
   if (isFemale) {
     const hijab = new THREE.Mesh(
-      new THREE.SphereGeometry(0.09, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.64),
+      new THREE.SphereGeometry(0.09, 18, 14, 0, Math.PI * 2, 0, Math.PI * 0.66),
       robeMat
     );
     hijab.position.set(0, 1.085, 0.0);
     g.add(hijab);
-    const drape = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.135, 0.2, 14), robeMat);
+    const drape = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.138, 0.21, 14), robeMat);
     drape.position.set(0, 0.94, -0.01);
     g.add(drape);
   } else {
@@ -351,21 +476,36 @@ function createSeatedLobbyPerson(
   return g;
 }
 
-function createLuxuryThreeSeatSofa(fabricMat: THREE.Material, woodMat: THREE.Material): THREE.Group {
+function createLuxuryThreeSeatSofa(
+  fabricMat: THREE.Material,
+  woodMat: THREE.Material,
+  pillowMat: THREE.Material
+): THREE.Group {
   const sofa = new THREE.Group();
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.12, 0.88), woodMat);
   plinth.position.y = 0.09;
   sofa.add(plinth);
 
-  const seatDeck = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.22, 0.78), fabricMat);
-  seatDeck.position.set(0, 0.26, 0.03);
-  seatDeck.castShadow = true;
-  sofa.add(seatDeck);
+  // Separate plush seat cushions for genuine upholstery seams
+  for (const sx of [-0.73, 0, 0.73]) {
+    const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.71, 0.22, 0.76), fabricMat);
+    cushion.position.set(sx, 0.26, 0.03);
+    cushion.castShadow = true;
+    cushion.receiveShadow = true;
+    sofa.add(cushion);
+  }
 
   const back = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.56, 0.2), fabricMat);
   back.position.set(0, 0.52, -0.34);
   back.castShadow = true;
   sofa.add(back);
+
+  for (const px of [-0.84, 0.84]) {
+    const pillow = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.3, 0.11), pillowMat);
+    pillow.position.set(px, 0.49, -0.17);
+    pillow.rotation.set(-0.2, px < 0 ? 0.22 : -0.22, 0);
+    sofa.add(pillow);
+  }
 
   for (const sx of [-1.1, 1.1]) {
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.4, 0.82), fabricMat);
@@ -375,188 +515,337 @@ function createLuxuryThreeSeatSofa(fabricMat: THREE.Material, woodMat: THREE.Mat
   return sofa;
 }
 
+// Botanical Outdoor Courtyard Tree (Textured Bark Trunk + Tapered Sub-Branches + Layered Alpha-Cutout Foliage Cards)
+interface TreeGeoEntry {
+  trunkGeo: THREE.CylinderGeometry;
+  branchGeo: THREE.CylinderGeometry;
+  cardGeo: THREE.PlaneGeometry;
+}
+
+function getTreeGeos(
+  height: number,
+  cache: Map<number, TreeGeoEntry>,
+  disposables: Array<{ dispose: () => void }>
+): TreeGeoEntry {
+  const key = Math.round(height * 100);
+  const existing = cache.get(key);
+  if (existing) return existing;
+
+  const trunkH = height * 0.48;
+  const trunkGeo = new THREE.CylinderGeometry(height * 0.028, height * 0.056, trunkH, 8);
+  const branchGeo = new THREE.CylinderGeometry(height * 0.012, height * 0.022, height * 0.26, 6);
+  branchGeo.translate(0, height * 0.13, 0);
+  const cardGeo = new THREE.PlaneGeometry(height * 0.52, height * 0.48);
+
+  disposables.push(trunkGeo, branchGeo, cardGeo);
+  const entry = { trunkGeo, branchGeo, cardGeo };
+  cache.set(key, entry);
+  return entry;
+}
+
 function createExteriorGardenTree(
   height: number,
   trunkMat: THREE.Material,
   foliageMatA: THREE.Material,
-  foliageMatB: THREE.Material
+  foliageMatB: THREE.Material,
+  animatedFoliage: AnimatedFoliageNode[],
+  treeCache: Map<number, TreeGeoEntry>,
+  disposables: Array<{ dispose: () => void }>,
+  phase = 0,
+  castPropShadows = false
 ): THREE.Group {
   const tree = new THREE.Group();
-  const trunkH = height * 0.44;
-  const trunk = new THREE.Mesh(
-    new THREE.CylinderGeometry(height * 0.035, height * 0.055, trunkH, 10),
-    trunkMat
-  );
+  const trunkH = height * 0.48;
+  const { trunkGeo, branchGeo, cardGeo } = getTreeGeos(height, treeCache, disposables);
+
+  const trunk = new THREE.Mesh(trunkGeo, trunkMat);
   trunk.position.y = trunkH / 2;
+  trunk.castShadow = castPropShadows;
   tree.add(trunk);
 
-  const crowns: Array<[number, number, number, number]> = [
-    [0, trunkH + height * 0.24, 0, height * 0.34],
-    [-height * 0.2, trunkH + height * 0.15, height * 0.12, height * 0.25],
-    [height * 0.2, trunkH + height * 0.17, -height * 0.1, height * 0.26],
-    [0, trunkH + height * 0.36, -height * 0.08, height * 0.24],
-    [-height * 0.1, trunkH + height * 0.22, -height * 0.18, height * 0.22],
-  ];
-  crowns.forEach(([cx, cy, cz, r], idx) => {
-    const puff = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(r, 2),
-      idx % 2 === 0 ? foliageMatA : foliageMatB
-    );
-    puff.scale.set(1.12, 0.88, 1.08);
-    puff.position.set(cx, cy, cz);
-    tree.add(puff);
+  const canopyPivot = new THREE.Group();
+  canopyPivot.position.y = trunkH * 0.88;
+  tree.add(canopyPivot);
+
+  for (let b = 0; b < 5; b++) {
+    const yaw = (b / 5) * Math.PI * 2 + 0.3;
+    const branch = new THREE.Mesh(branchGeo, trunkMat);
+    branch.rotation.order = 'YXZ';
+    branch.rotation.y = yaw;
+    branch.rotation.x = 0.55 + (b % 2) * 0.15;
+    canopyPivot.add(branch);
+
+    const tipDist = height * 0.18;
+    const tipY = height * (0.2 + (b % 2) * 0.08);
+    const mat = b % 2 === 0 ? foliageMatA : foliageMatB;
+
+    for (let c = 0; c < 3; c++) {
+      const leafCluster = new THREE.Mesh(cardGeo, mat);
+      leafCluster.position.set(
+        Math.sin(yaw) * tipDist * (0.8 + c * 0.2),
+        tipY + c * height * 0.06,
+        Math.cos(yaw) * tipDist * (0.8 + c * 0.2)
+      );
+      leafCluster.rotation.set((c - 1) * 0.35, yaw + c * 1.04, 0.12);
+      canopyPivot.add(leafCluster);
+    }
+  }
+
+  // Crown apex clusters
+  for (let a = 0; a < 3; a++) {
+    const apex = new THREE.Mesh(cardGeo, a % 2 === 0 ? foliageMatB : foliageMatA);
+    apex.position.set(0, height * 0.35, 0);
+    apex.rotation.set(0.32, (a / 3) * Math.PI, 0.18);
+    canopyPivot.add(apex);
+  }
+
+  animatedFoliage.push({
+    group: canopyPivot,
+    baseRotX: 0,
+    baseRotZ: 0,
+    phase,
+    amplitude: 0.024,
+    speed: 0.95,
   });
+
   return tree;
 }
 
 export function buildArchitecturalBuilding(
   textures: TextureLibrary,
-  isSoftwareGl: boolean
+  qualityOrSoftwareGl: QualityProfile | boolean
 ): BuildingSceneResult {
+  const quality: QualityProfile =
+    typeof qualityOrSoftwareGl === 'boolean'
+      ? detectQualityProfile(qualityOrSoftwareGl)
+      : qualityOrSoftwareGl;
+  const isSoftwareGl = quality.isSoftwareGl;
+  const useShadows = quality.useShadows;
+  const usePropShadows = quality.useShadows && quality.tier === 'high';
+  const useSecondary = quality.useSecondaryMaps;
+
   const root = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
+  const animatedFoliage: AnimatedFoliageNode[] = [];
+  const palmGeoCache = new Map<number, PalmGeoEntry>();
+  const treeGeoCache = new Map<number, TreeGeoEntry>();
+  const propPool = createPropGeoPool(disposables);
 
-  // 1. Calibrated Architectural PBR Materials
+  // 1. High-Precision Calibrated Architectural PBR Materials (Quality-Scaled Secondary Maps)
   const marbleFloorMat = new THREE.MeshPhysicalMaterial({
     map: textures.marbleFloor,
+    normalMap: textures.marbleNormal,
+    normalScale: new THREE.Vector2(0.28, 0.28),
     roughnessMap: textures.marbleRoughness,
-    bumpMap: textures.marbleBump,
-    bumpScale: 0.006,
-    color: 0xede2d4,
-    roughness: 0.16,
-    metalness: 0.04,
+    aoMap: useSecondary ? textures.marbleAo : undefined,
+    aoMapIntensity: 0.45,
+    color: 0xe6dac9,
+    roughness: 0.14,
+    metalness: 0.03,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.03,
-    reflectivity: 1.0,
-    envMapIntensity: 1.05,
-    transparent: true,
-    opacity: isSoftwareGl ? 0.58 : 0.54, // Crisp mirror reflection across corridors!
+    clearcoatRoughness: 0.035,
+    reflectivity: 0.96,
+    envMapIntensity: quality.useReflector ? 0.92 : 1.08,
+    transparent: quality.useReflector,
+    opacity: quality.useReflector ? (isSoftwareGl ? 0.78 : 0.74) : 1.0,
   });
 
   const marbleWallMat = new THREE.MeshStandardMaterial({
     map: textures.marbleWall,
-    bumpMap: textures.marbleBump,
-    bumpScale: 0.006,
-    color: 0xefe7dc,
+    normalMap: textures.marbleWallNormal,
+    normalScale: new THREE.Vector2(0.35, 0.35),
+    roughnessMap: textures.marbleWallRoughness,
+    aoMap: useSecondary ? textures.marbleWallAo : undefined,
+    aoMapIntensity: 0.45,
+    color: 0xece3d7,
     roughness: 0.28,
     metalness: 0.03,
   });
 
   const marbleBackWallVrayMat = new THREE.MeshStandardMaterial({
     map: textures.marbleBackWallVray,
-    bumpMap: textures.marbleBump,
-    bumpScale: 0.006,
-    color: 0xffffff, // Never darken pre-lit V-Ray wall lightmap!
-    roughness: 0.34,
+    normalMap: textures.marbleWallNormal,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughnessMap: textures.marbleWallRoughness,
+    aoMap: useSecondary ? textures.marbleWallAo : undefined,
+    aoMapIntensity: 0.35,
+    color: 0xffffff,
+    roughness: 0.32,
     metalness: 0.02,
   });
 
   const woodWalnutMat = new THREE.MeshStandardMaterial({
     map: textures.woodWalnut,
-    bumpMap: textures.woodBump,
-    bumpScale: 0.01,
+    normalMap: textures.woodNormal,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughnessMap: textures.woodRoughness,
+    aoMap: useSecondary ? textures.woodAo : undefined,
+    aoMapIntensity: 0.5,
     color: 0xf2dfc9,
-    roughness: 0.45,
-    metalness: 0.05,
+    roughness: 0.44,
+    metalness: 0.04,
   });
 
   const woodSlatMat = new THREE.MeshStandardMaterial({
     map: textures.woodFlutedVertical,
-    bumpMap: textures.woodBump,
-    bumpScale: 0.01,
+    normalMap: textures.woodFlutedNormal,
+    normalScale: new THREE.Vector2(0.48, 0.48),
+    roughnessMap: textures.woodFlutedRoughness,
+    aoMap: useSecondary ? textures.woodFlutedAo : undefined,
+    aoMapIntensity: 0.55,
     color: 0xe8d0b6,
     roughness: 0.42,
-    metalness: 0.06,
+    metalness: 0.05,
   });
 
   const woodBackingMat = new THREE.MeshStandardMaterial({
     map: textures.woodFlutedVertical,
+    normalMap: textures.woodFlutedNormal,
+    normalScale: new THREE.Vector2(0.35, 0.35),
     color: 0xa48262,
-    roughness: 0.56,
+    roughness: 0.54,
     metalness: 0.04,
   });
 
   const goldSlatMat = new THREE.MeshStandardMaterial({
     color: 0xd9a857,
-    roughness: 0.22,
+    normalMap: textures.metalBrushedNormal,
+    normalScale: new THREE.Vector2(0.2, 0.2),
+    roughnessMap: textures.metalBrushedRoughness,
+    metalnessMap: useSecondary ? textures.metalBrushedMetalness : undefined,
+    roughness: 0.24,
     metalness: 0.88,
   });
 
-  // Sleek anodized warm architectural bronze (matches photos & video — never harsh flat black cage!)
   const bronzeFrameMat = new THREE.MeshStandardMaterial({
-    color: 0x2c241d,
+    color: 0x2b231c,
+    normalMap: textures.metalBrushedNormal,
+    normalScale: new THREE.Vector2(0.24, 0.24),
+    roughnessMap: textures.metalBrushedRoughness,
+    metalnessMap: useSecondary ? textures.metalBrushedMetalness : undefined,
     roughness: 0.28,
-    metalness: 0.72,
+    metalness: 0.78,
   });
 
   const blackSteelMat = new THREE.MeshStandardMaterial({
     color: 0x16171a,
+    normalMap: textures.metalBrushedNormal,
+    normalScale: new THREE.Vector2(0.22, 0.22),
+    roughnessMap: textures.metalBrushedRoughness,
+    metalnessMap: useSecondary ? textures.metalBrushedMetalness : undefined,
     roughness: 0.3,
-    metalness: 0.78,
+    metalness: 0.8,
   });
 
   const warmLedMat = new THREE.MeshStandardMaterial({
     color: 0xfff5db,
     emissive: 0xffc66e,
-    emissiveIntensity: 0.88,
+    emissiveIntensity: 0.85,
     roughness: 0.2,
   });
 
   const goldAccentMat = new THREE.MeshStandardMaterial({
     color: 0xe3b458,
     emissive: 0x623d0d,
-    emissiveIntensity: 0.35,
+    emissiveIntensity: 0.32,
+    normalMap: textures.metalBrushedNormal,
     roughness: 0.2,
     metalness: 0.92,
   });
 
   const rugMat = new THREE.MeshStandardMaterial({
     map: textures.rugWoven,
+    normalMap: textures.rugNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: textures.rugRoughness,
     color: 0xd8d1c7,
     roughness: 0.94,
     metalness: 0.0,
   });
 
-  // Crystal-clear architectural low-iron tempered glass (zero milky glare over interiors)
-  const pavilionGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0xd8eaf6,
-    roughness: 0.02,
-    metalness: 0.04,
-    clearcoat: 0.45,
-    clearcoatRoughness: 0.03,
-    envMapIntensity: 0.32,
-    transparent: true,
-    opacity: isSoftwareGl ? 0.065 : 0.048,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
+  // Architectural Low-Iron Tempered Glass (True PBR Refraction on Desktop GPU, Fast Specular on Balanced/Software)
+  const pavilionGlassMat = quality.useTransmission
+    ? new THREE.MeshPhysicalMaterial({
+        color: 0xedf6fc,
+        roughness: 0.035,
+        metalness: 0.02,
+        transmission: 0.88,
+        ior: 1.52,
+        thickness: 0.06,
+        attenuationDistance: 4.5,
+        attenuationColor: new THREE.Color(0xe6f3fa),
+        reflectivity: 0.9,
+        envMapIntensity: 0.75,
+        transparent: false,
+        side: THREE.DoubleSide,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: 0xd8eaf6,
+        roughness: 0.02,
+        metalness: 0.04,
+        clearcoat: 0.45,
+        clearcoatRoughness: 0.03,
+        envMapIntensity: 0.35,
+        transparent: true,
+        opacity: isSoftwareGl ? 0.07 : 0.055,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
 
-  const curtainGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0xd0e4f2,
-    roughness: 0.04,
-    metalness: 0.06,
-    envMapIntensity: 0.38,
-    transparent: true,
-    opacity: isSoftwareGl ? 0.09 : 0.075,
-    depthWrite: false,
-    side: THREE.DoubleSide,
-  });
+  const curtainGlassMat = quality.useTransmission
+    ? new THREE.MeshPhysicalMaterial({
+        color: 0xe5f1fa,
+        roughness: 0.04,
+        metalness: 0.04,
+        transmission: 0.85,
+        ior: 1.52,
+        thickness: 0.08,
+        attenuationDistance: 6.0,
+        attenuationColor: new THREE.Color(0xddecf8),
+        reflectivity: 0.92,
+        envMapIntensity: 0.8,
+        transparent: false,
+        side: THREE.DoubleSide,
+      })
+    : new THREE.MeshPhysicalMaterial({
+        color: 0xd0e4f2,
+        roughness: 0.04,
+        metalness: 0.06,
+        envMapIntensity: 0.4,
+        transparent: true,
+        opacity: isSoftwareGl ? 0.095 : 0.075,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
 
-  const potMat = new THREE.MeshStandardMaterial({ color: 0xf4f1eb, roughness: 0.24 });
-  const soilMat = new THREE.MeshStandardMaterial({ color: 0x261e17, roughness: 0.94 });
+  const potMat = new THREE.MeshStandardMaterial({ color: 0xf0ede6, roughness: 0.24, metalness: 0.04 });
+  const soilMat = new THREE.MeshStandardMaterial({ color: 0x241c15, roughness: 0.94 });
+  const palmBarkMat = new THREE.MeshStandardMaterial({
+    map: textures.barkColor,
+    normalMap: textures.barkNormal,
+    normalScale: new THREE.Vector2(0.6, 0.6),
+    roughnessMap: textures.barkRoughness,
+    roughness: 0.86,
+  });
   const frondMatA = new THREE.MeshStandardMaterial({
     map: textures.palmFrondAlpha,
+    normalMap: textures.palmFrondNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: textures.palmFrondRoughness,
     color: 0xf2faea,
     alphaTest: 0.34,
-    roughness: 0.36,
+    roughness: 0.38,
     metalness: 0.02,
     side: THREE.DoubleSide,
   });
   const frondMatB = new THREE.MeshStandardMaterial({
     map: textures.palmFrondAlpha,
+    normalMap: textures.palmFrondNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: textures.palmFrondRoughness,
     color: 0xdcf0d4,
     alphaTest: 0.34,
-    roughness: 0.4,
+    roughness: 0.42,
     metalness: 0.02,
     side: THREE.DoubleSide,
   });
@@ -568,19 +857,35 @@ export function buildArchitecturalBuilding(
     side: THREE.DoubleSide,
   });
 
-  const creamFabricMat = new THREE.MeshStandardMaterial({ color: 0xdbd1c4, roughness: 0.84 });
+  const creamFabricMat = new THREE.MeshStandardMaterial({
+    color: 0xd8cec0,
+    normalMap: textures.fabricNormal,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    roughnessMap: textures.fabricRoughness,
+    roughness: 0.84,
+  });
+  const loungePillowMat = new THREE.MeshStandardMaterial({
+    color: 0x9b866d,
+    normalMap: textures.fabricNormal,
+    normalScale: new THREE.Vector2(0.55, 0.55),
+    roughnessMap: textures.fabricRoughness,
+    roughness: 0.86,
+  });
   const binderMat = new THREE.MeshStandardMaterial({ color: 0x16181d, roughness: 0.52 });
   const labelMat = new THREE.MeshStandardMaterial({ color: 0xf1ede4, roughness: 0.48 });
-  const cubicleMat = new THREE.MeshStandardMaterial({ color: 0xdcd6cc, roughness: 0.78 });
-  const ceilingMat = new THREE.MeshStandardMaterial({
-    map: textures.ceilingVray,
-    color: 0xffffff,
-    roughness: 0.72,
-    side: THREE.FrontSide,
+  const cubicleMat = new THREE.MeshStandardMaterial({
+    color: 0xd9d3c9,
+    normalMap: textures.fabricNormal,
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    roughness: 0.82,
   });
   const ceilingSoffitMat = new THREE.MeshStandardMaterial({
-    color: 0xddd2c4,
-    roughness: 0.74,
+    map: textures.ceilingVray,
+    normalMap: textures.ceilingNormal,
+    normalScale: new THREE.Vector2(0.25, 0.25),
+    roughnessMap: textures.ceilingRoughness,
+    color: 0xebe3d8,
+    roughness: 0.72,
     side: THREE.FrontSide,
   });
   const shelfBackMat = new THREE.MeshStandardMaterial({
@@ -589,29 +894,31 @@ export function buildArchitecturalBuilding(
     roughness: 0.58,
   });
 
-  // 2. Real-Time Reflective Marble Atrium Floor
-  const mirror = new Reflector(new THREE.PlaneGeometry(54, 52), {
-    clipBias: 0.003,
-    textureWidth: isSoftwareGl ? 512 : 1024,
-    textureHeight: isSoftwareGl ? 512 : 1024,
-    color: 0xd0c1ab,
-  });
-  mirror.rotation.x = -Math.PI / 2;
-  mirror.position.set(0, -0.004, 1.5);
-  root.add(mirror);
-  disposables.push(mirror);
+  // 2. Real-Time Reflective Marble Atrium Floor (Desktop High Tier Only)
+  if (quality.useReflector) {
+    const mirror = new Reflector(new THREE.PlaneGeometry(54, 52), {
+      clipBias: 0.003,
+      textureWidth: quality.reflectorResolution,
+      textureHeight: quality.reflectorResolution,
+      color: 0xcabaa3,
+    });
+    mirror.rotation.x = -Math.PI / 2;
+    mirror.position.set(0, -0.004, 1.5);
+    root.add(mirror);
+    disposables.push(mirror);
+  }
 
   const marbleFloor = new THREE.Mesh(new THREE.PlaneGeometry(54, 52), marbleFloorMat);
   marbleFloor.rotation.x = -Math.PI / 2;
   marbleFloor.position.set(0, 0.004, 1.5);
-  marbleFloor.receiveShadow = true;
+  marbleFloor.receiveShadow = useShadows;
   root.add(marbleFloor);
 
-  // Parallel golden ceiling reflection streaks down both corridors + glowing thresholds
+  // Subtle architectural ceiling light reflections down aisles (low opacity so zero washout)
   const streakMat = new THREE.MeshBasicMaterial({
     map: textures.floorLightStreak,
     transparent: true,
-    opacity: 0.13,
+    opacity: 0.06,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -641,10 +948,17 @@ export function buildArchitecturalBuilding(
   // 3. Exterior Landscaped Park Garden, Sunlit City Skyline & Sky Dome
   const exteriorFloor = new THREE.Mesh(
     new THREE.PlaneGeometry(220, 220),
-    new THREE.MeshStandardMaterial({ color: 0xc8c0b4, roughness: 0.88 })
+    new THREE.MeshStandardMaterial({
+      map: textures.plazaStone,
+      normalMap: textures.plazaNormal,
+      roughnessMap: textures.plazaRoughness,
+      color: 0xc2b9ac,
+      roughness: 0.88,
+    })
   );
   exteriorFloor.rotation.x = -Math.PI / 2;
   exteriorFloor.position.y = -0.06;
+  exteriorFloor.receiveShadow = true;
   root.add(exteriorFloor);
 
   const skyDome = new THREE.Mesh(
@@ -673,46 +987,98 @@ export function buildArchitecturalBuilding(
     roughness: 0.78,
   });
   const gardenLawnMat = new THREE.MeshStandardMaterial({ color: 0x3f6e2b, roughness: 0.92 });
-  const gardenLeafA = new THREE.MeshStandardMaterial({ color: 0x3b6e24, roughness: 0.76 });
-  const gardenLeafB = new THREE.MeshStandardMaterial({ color: 0x518b33, roughness: 0.72 });
-  const barkMat = new THREE.MeshStandardMaterial({ color: 0x4b382a, roughness: 0.9 });
+  const gardenLeafA = new THREE.MeshStandardMaterial({
+    map: textures.gardenFoliageAlpha,
+    color: 0xebfadf,
+    alphaTest: 0.36,
+    roughness: 0.62,
+    side: THREE.DoubleSide,
+  });
+  const gardenLeafB = new THREE.MeshStandardMaterial({
+    map: textures.gardenFoliageAlpha,
+    color: 0xd2ecc2,
+    alphaTest: 0.36,
+    roughness: 0.66,
+    side: THREE.DoubleSide,
+  });
 
-  // Sunlit outdoor landscaped terrace surrounding rear & side glass curtain walls (ac35b7eb)
+  // Sunlit outdoor landscaped terrace surrounding rear & side glass curtain walls
   const rearGardenBed = new THREE.Mesh(new THREE.BoxGeometry(58, 0.14, 9.5), gardenLawnMat);
   rearGardenBed.position.set(0, 0.01, -26.8);
+  rearGardenBed.receiveShadow = true;
   root.add(rearGardenBed);
   const rearHedge = new THREE.Mesh(new THREE.BoxGeometry(54, 1.35, 1.8), hedgeMat);
   rearHedge.position.set(0, 0.68, -23.6);
+  rearHedge.castShadow = true;
   root.add(rearHedge);
   for (let gx = -22; gx <= 22; gx += 5.5) {
-    const tree = createExteriorGardenTree(4.8 + (Math.abs(gx) % 2), barkMat, gardenLeafA, gardenLeafB);
+    const tree = createExteriorGardenTree(
+      4.9 + (Math.abs(gx) % 2) * 0.6,
+      palmBarkMat,
+      gardenLeafA,
+      gardenLeafB,
+      animatedFoliage,
+      treeGeoCache,
+      disposables,
+      gx * 0.37,
+      usePropShadows
+    );
     tree.position.set(gx, 0, -27.2);
     root.add(tree);
   }
   for (const sideX of [-1, 1]) {
     const sideBed = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.14, 48), gardenLawnMat);
     sideBed.position.set(sideX * 29.8, 0.01, 0);
+    sideBed.receiveShadow = useShadows;
     root.add(sideBed);
     const sideHedge = new THREE.Mesh(new THREE.BoxGeometry(1.5, 1.25, 44), hedgeMat);
     sideHedge.position.set(sideX * 27.3, 0.62, 0);
+    sideHedge.castShadow = usePropShadows;
     root.add(sideHedge);
     for (let gz = -16; gz <= 18; gz += 8.5) {
-      const sTree = createExteriorGardenTree(4.6, barkMat, gardenLeafA, gardenLeafB);
+      const sTree = createExteriorGardenTree(
+        4.6,
+        palmBarkMat,
+        gardenLeafA,
+        gardenLeafB,
+        animatedFoliage,
+        treeGeoCache,
+        disposables,
+        gz * 0.41 + sideX,
+        usePropShadows
+      );
       sTree.position.set(sideX * 30.2, 0, gz);
       root.add(sTree);
     }
   }
 
-  // Rear & side interior courtyard palms right along glass curtain wall (ac35b7eb)
-  for (const rx of [-17.5, 0, 17.5]) {
-    const rPalm = createBotanicalPalm(2.45, potMat, soilMat, frondMatA, frondMatB, disposables);
+  for (const [idx, rx] of [-17.5, 0, 17.5].entries()) {
+    const rPalm = createBotanicalPalm(
+      2.45,
+      potMat,
+      soilMat,
+      palmBarkMat,
+      frondMatA,
+      frondMatB,
+      animatedFoliage,
+      palmGeoCache,
+      disposables,
+      0.009,
+      idx * 1.1,
+      usePropShadows
+    );
     rPalm.position.set(rx, 0, -19.8);
     root.add(rPalm);
   }
 
-  // Monumental Backlit Travertine Focal Niche Walls + Stepped LED Plinths at Rear End of Both Corridors (video 00:06-00:19)
+  // Monumental Backlit Travertine Focal Niche Walls + Stepped LED Plinths at Rear End of Both Corridors
   const travertineNicheMat = new THREE.MeshStandardMaterial({
     map: textures.travertineNiche,
+    normalMap: textures.travertineNormal,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughnessMap: textures.travertineRoughness,
+    aoMap: useSecondary ? textures.travertineAo : undefined,
+    aoMapIntensity: 0.48,
     color: 0xffffff,
     roughness: 0.34,
     metalness: 0.03,
@@ -721,21 +1087,19 @@ export function buildArchitecturalBuilding(
     const nicheGroup = new THREE.Group();
     nicheGroup.position.set(nicheX, 0, -20.1);
 
-    // Backlit recessed travertine center slab + amber halo
-    const nicheHalo = createAmberWallHalo(4.1, 3.65, textures.amberWallHalo, 0.92);
+    const nicheHalo = createAmberWallHalo(4.1, 3.65, textures.amberWallHalo, 0.62);
     nicheHalo.position.set(0, 1.82, 0.04);
     nicheGroup.add(nicheHalo);
 
     const stoneWall = new THREE.Mesh(new THREE.BoxGeometry(3.45, 3.45, 0.28), travertineNicheMat);
     stoneWall.position.set(0, 1.725, -0.08);
-    stoneWall.receiveShadow = true;
+    stoneWall.receiveShadow = useShadows;
     nicheGroup.add(stoneWall);
 
-    // Flanking warm walnut architectural side piers + vertical golden LED coves
     for (const side of [-1, 1]) {
       const sidePier = new THREE.Mesh(new THREE.BoxGeometry(0.28, 3.55, 0.56), woodWalnutMat);
       sidePier.position.set(side * 1.86, 1.775, 0.02);
-      sidePier.castShadow = true;
+      sidePier.castShadow = useShadows;
       nicheGroup.add(sidePier);
 
       const vLed = new THREE.Mesh(new THREE.BoxGeometry(0.03, 3.4, 0.03), warmLedMat);
@@ -743,7 +1107,6 @@ export function buildArchitecturalBuilding(
       nicheGroup.add(vLed);
     }
 
-    // Top walnut header valance + recessed downward LED cove
     const topCap = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.26, 0.56), woodWalnutMat);
     topCap.position.set(0, 3.52, 0.02);
     nicheGroup.add(topCap);
@@ -751,15 +1114,14 @@ export function buildArchitecturalBuilding(
     topLed.position.set(0, 3.38, 0.14);
     nicheGroup.add(topLed);
 
-    // Three-stepped travertine plinth with horizontal warm LED under-step strips
     for (let step = 0; step < 3; step++) {
       const sH = 0.15;
       const sW = 3.38 - step * 0.18;
       const sD = 0.95 - step * 0.22;
       const stepMesh = new THREE.Mesh(new THREE.BoxGeometry(sW, sH, sD), marbleWallMat);
       stepMesh.position.set(0, 0.075 + step * sH, 0.45 - step * 0.1);
-      stepMesh.castShadow = true;
-      stepMesh.receiveShadow = true;
+      stepMesh.castShadow = usePropShadows;
+      stepMesh.receiveShadow = useShadows;
       nicheGroup.add(stepMesh);
 
       const stepLed = new THREE.Mesh(new THREE.BoxGeometry(sW - 0.06, 0.024, 0.03), warmLedMat);
@@ -767,13 +1129,12 @@ export function buildArchitecturalBuilding(
       nicheGroup.add(stepLed);
     }
 
-    // Soft warm floor glow spilling from stepped plinth onto marble aisle
     const plinthFloorGlow = new THREE.Mesh(
       new THREE.PlaneGeometry(3.8, 1.6),
       new THREE.MeshBasicMaterial({
         map: textures.floorLightStreak,
         transparent: true,
-        opacity: 0.46,
+        opacity: 0.22,
         blending: THREE.AdditiveBlending,
         depthWrite: false,
       })
@@ -782,9 +1143,21 @@ export function buildArchitecturalBuilding(
     plinthFloorGlow.position.set(0, 0.015, 1.3);
     nicheGroup.add(plinthFloorGlow);
 
-    // Flanking architectural potted palms beside the stepped plinth
     for (const side of [-1, 1]) {
-      const nPalm = createBotanicalPalm(1.75, potMat, soilMat, frondMatA, frondMatB, disposables);
+      const nPalm = createBotanicalPalm(
+        1.75,
+        potMat,
+        soilMat,
+        palmBarkMat,
+        frondMatA,
+        frondMatB,
+        animatedFoliage,
+        palmGeoCache,
+        disposables,
+        0.008,
+        side + nicheX,
+        usePropShadows
+      );
       nPalm.position.set(side * 1.48, 0.0, 1.02);
       nicheGroup.add(nPalm);
     }
@@ -793,9 +1166,9 @@ export function buildArchitecturalBuilding(
   }
 
   const towerGlassMat = new THREE.MeshStandardMaterial({
-    color: 0xa4bdd2,
-    roughness: 0.16,
-    metalness: 0.52,
+    color: 0x9eb8ce,
+    roughness: 0.18,
+    metalness: 0.58,
   });
   for (const [tx, tz, tw, th, td] of [
     [-42, -32, 12, 34, 12],
@@ -810,7 +1183,7 @@ export function buildArchitecturalBuilding(
     root.add(tower);
   }
 
-  // Monumental full-height travertine marble perimeter columns (y = 0..13.8m)
+  // Monumental full-height travertine marble perimeter columns with recessed bronze plinth collars
   for (const [colX, colZ] of [
     [-24.2, -20.5],
     [-12.0, -20.6],
@@ -828,13 +1201,26 @@ export function buildArchitecturalBuilding(
   ]) {
     const pier = new THREE.Mesh(new THREE.BoxGeometry(1.05, 13.8, 1.05), marbleWallMat);
     pier.position.set(colX, 6.9, colZ);
+    pier.castShadow = true;
+    pier.receiveShadow = true;
     root.add(pier);
+
+    const plinthCollar = new THREE.Mesh(new THREE.BoxGeometry(1.11, 0.14, 1.11), bronzeFrameMat);
+    plinthCollar.position.set(colX, 0.07, colZ);
+    root.add(plinthCollar);
+
+    const topCollar = new THREE.Mesh(new THREE.BoxGeometry(1.11, 0.14, 1.11), bronzeFrameMat);
+    topCollar.position.set(colX, 13.72, colZ);
+    root.add(topCollar);
   }
 
-  // 4. Soaring Steel-Truss Skylight Canopy (y = 13.8..15.2m) & 2-Tier Glass Gallery Balconies (28c55a15 & bfe23d48)
+  // 4. Soaring Steel-Truss Skylight Canopy (y = 13.8..15.2m) & 2-Tier Glass Gallery Balconies
   const skylightRoofGroup = new THREE.Group();
   const trussDarkSteel = new THREE.MeshStandardMaterial({
     color: 0x202731,
+    normalMap: textures.metalBrushedNormal,
+    roughnessMap: textures.metalBrushedRoughness,
+    metalnessMap: useSecondary ? textures.metalBrushedMetalness : undefined,
     roughness: 0.34,
     metalness: 0.78,
   });
@@ -843,19 +1229,17 @@ export function buildArchitecturalBuilding(
     roughness: 0.06,
     metalness: 0.1,
     transparent: true,
-    opacity: 0.14,
+    opacity: 0.12,
     depthWrite: false,
     side: THREE.DoubleSide,
   });
 
-  // Translucent sky skylight glass roof + parallel steel trusses + continuous warm LED ribs
   const skyPane = new THREE.Mesh(new THREE.PlaneGeometry(51.4, 45.0), skylightPaneMat);
   skyPane.rotation.x = Math.PI / 2;
   skyPane.position.set(0, 15.1, 0.75);
   skylightRoofGroup.add(skyPane);
 
   for (let tx = -22; tx <= 22; tx += 5.5) {
-    // Top & bottom truss chords
     const botChord = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 45.0), trussDarkSteel);
     botChord.position.set(tx, 13.85, 0.75);
     skylightRoofGroup.add(botChord);
@@ -864,12 +1248,10 @@ export function buildArchitecturalBuilding(
     topChord.position.set(tx, 14.95, 0.75);
     skylightRoofGroup.add(topChord);
 
-    // Warm golden linear skylight LED ribbon along truss soffit
     const ledRib = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.03, 44.6), warmLedMat);
     ledRib.position.set(tx, 13.75, 0.75);
     skylightRoofGroup.add(ledRib);
 
-    // Vertical & diagonal truss web struts
     for (let tz = -20; tz <= 21; tz += 3.5) {
       const strut = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.1, 0.1), trussDarkSteel);
       strut.position.set(tx, 14.4, tz);
@@ -892,8 +1274,7 @@ export function buildArchitecturalBuilding(
     skylightRoofGroup.add(crossTop);
   }
 
-  // Architectural Corridor Coffered Ceilings, Recessed Circular Downlights, Criss-Cross LED Light Grid & Clerestory Daylight Windows
-  // Placed inside skylightRoofGroup so isometric/aerial overview remains 100% unobstructed!
+  // Architectural Corridor Coffered Ceilings & Recessed Stepped Downlights (Pooled Geometries)
   const downlightBezelMat = new THREE.MeshStandardMaterial({
     color: 0x262629,
     roughness: 0.3,
@@ -902,21 +1283,24 @@ export function buildArchitecturalBuilding(
   const downlightDiscMat = new THREE.MeshStandardMaterial({
     color: 0xfff8ea,
     emissive: 0xffd58f,
-    emissiveIntensity: 1.9,
+    emissiveIntensity: 1.75,
     roughness: 0.15,
   });
   const clerestoryBeamMat = new THREE.MeshStandardMaterial({
     color: 0xe6ddd0,
+    normalMap: textures.marbleWallNormal,
     roughness: 0.56,
   });
+  const dlBezelGeo = new THREE.CylinderGeometry(0.115, 0.115, 0.032, 14);
+  const dlBaffleGeo = new THREE.TorusGeometry(0.092, 0.012, 6, 14);
+  const dlEmitterGeo = new THREE.CylinderGeometry(0.075, 0.075, 0.034, 12);
+  disposables.push(dlBezelGeo, dlBaffleGeo, dlEmitterGeo);
 
   for (const corridorX of [-7.25, 7.25]) {
-    // Smooth warm plaster ceiling soffit spanning cleanly behind front row (-20.2 .. +15.6) so entrance lobby remains crisp
     const soffit = new THREE.Mesh(new THREE.BoxGeometry(3.52, 0.18, 35.8), ceilingSoffitMat);
     soffit.position.set(corridorX, 5.96, -2.3);
     skylightRoofGroup.add(soffit);
 
-    // Criss-crossing glowing recessed LED ceiling channels (matching video 00:08, 00:18, 00:19)
     for (let z = -18.8; z <= 13.5; z += 4.2) {
       for (const tilt of [-0.52, 0.52]) {
         const ledBar = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.022, 4.3), warmLedMat);
@@ -926,19 +1310,21 @@ export function buildArchitecturalBuilding(
       }
     }
 
-    // Recessed circular architectural ceiling spotlights (3 rows down corridor)
     for (let z = -18.5; z <= 14.2; z += 3.4) {
       for (const dx of [-1.05, 0, 1.05]) {
-        const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.03, 14), downlightBezelMat);
+        const bezel = new THREE.Mesh(dlBezelGeo, downlightBezelMat);
         bezel.position.set(corridorX + dx, 5.865, z);
         skylightRoofGroup.add(bezel);
-        const emitter = new THREE.Mesh(new THREE.CylinderGeometry(0.078, 0.078, 0.034, 14), downlightDiscMat);
+        const baffleRing = new THREE.Mesh(dlBaffleGeo, downlightBezelMat);
+        baffleRing.rotation.x = Math.PI / 2;
+        baffleRing.position.set(corridorX + dx, 5.848, z);
+        skylightRoofGroup.add(baffleRing);
+        const emitter = new THREE.Mesh(dlEmitterGeo, downlightDiscMat);
         emitter.position.set(corridorX + dx, 5.86, z);
         skylightRoofGroup.add(emitter);
       }
     }
 
-    // Rear upper clerestory daylight window assembly above the travertine focal niche (y = 3.65..5.85m)
     const clerestoryTop = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.24, 0.22), clerestoryBeamMat);
     clerestoryTop.position.set(corridorX, 5.78, -20.1);
     skylightRoofGroup.add(clerestoryTop);
@@ -957,10 +1343,13 @@ export function buildArchitecturalBuilding(
 
   root.add(skylightRoofGroup);
 
-  // 2-Tier Atrium Perimeter Glass Gallery Balconies (Left, Right & Rear tiers — never overhanging ground 3x3 offices!)
-  const balconyDeckMat = new THREE.MeshStandardMaterial({ color: 0xe6ddd0, roughness: 0.36 });
+  // 2-Tier Atrium Perimeter Glass Gallery Balconies
+  const balconyDeckMat = new THREE.MeshStandardMaterial({
+    color: 0xe2d8c9,
+    normalMap: textures.marbleWallNormal,
+    roughness: 0.38,
+  });
   for (const levelY of [4.6, 8.6]) {
-    // Rear perimeter gallery (z = -21.3..-18.3)
     const rearSlab = new THREE.Mesh(new THREE.BoxGeometry(50.6, 0.34, 3.1), balconyDeckMat);
     rearSlab.position.set(0, levelY, -19.8);
     root.add(rearSlab);
@@ -974,7 +1363,6 @@ export function buildArchitecturalBuilding(
     rearHandrail.position.set(0, levelY + 1.24, -18.3);
     root.add(rearHandrail);
 
-    // Glowing recessed gallery soffit ceiling underneath tier above
     const rearCeiling = new THREE.Mesh(new THREE.PlaneGeometry(49.5, 3.0), woodSlatMat);
     rearCeiling.rotation.x = Math.PI / 2;
     rearCeiling.position.set(0, levelY + 3.68, -19.8);
@@ -986,14 +1374,25 @@ export function buildArchitecturalBuilding(
       root.add(bLed);
     }
 
-    // Balcony palms on rear gallery
-    for (const px of [-17.2, -5.8, 5.8, 17.2]) {
-      const bPalm = createBotanicalPalm(1.35, potMat, soilMat, frondMatA, frondMatB, disposables);
+    for (const [idx, px] of [-17.2, -5.8, 5.8, 17.2].entries()) {
+      const bPalm = createBotanicalPalm(
+        1.35,
+        potMat,
+        soilMat,
+        palmBarkMat,
+        frondMatA,
+        frondMatB,
+        animatedFoliage,
+        palmGeoCache,
+        disposables,
+        0.008,
+        idx + levelY,
+        false
+      );
       bPalm.position.set(px, levelY + 0.17, -18.85);
       root.add(bPalm);
     }
 
-    // Left & Right side perimeter galleries (x = ±22.1..±25.4)
     for (const sideX of [-1, 1]) {
       const sSlab = new THREE.Mesh(new THREE.BoxGeometry(3.3, 0.34, 44.0), balconyDeckMat);
       sSlab.position.set(sideX * 23.75, levelY, 0.8);
@@ -1014,18 +1413,18 @@ export function buildArchitecturalBuilding(
   const receptionGroup = new THREE.Group();
   receptionGroup.position.set(0, 0, 21.1);
 
-  // Curved horseshoe reception body (walnut ribbed core + sweeping white marble inlay + glowing plinth)
   const recCore = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.12, 2.12, 1.02, 28, 1, false, -Math.PI * 0.44, Math.PI * 0.88),
+    new THREE.CylinderGeometry(2.12, 2.12, 1.02, 32, 1, false, -Math.PI * 0.44, Math.PI * 0.88),
     woodSlatMat
   );
   recCore.scale.set(1.06, 1.0, 0.56);
   recCore.position.set(0, 0.51, -0.1);
   recCore.castShadow = true;
+  recCore.receiveShadow = true;
   receptionGroup.add(recCore);
 
   const recMarbleFascia = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.16, 2.16, 0.76, 28, 1, true, -Math.PI * 0.36, Math.PI * 0.34),
+    new THREE.CylinderGeometry(2.16, 2.16, 0.76, 32, 1, true, -Math.PI * 0.36, Math.PI * 0.34),
     marbleWallMat
   );
   recMarbleFascia.scale.set(1.06, 1.0, 0.56);
@@ -1033,7 +1432,7 @@ export function buildArchitecturalBuilding(
   receptionGroup.add(recMarbleFascia);
 
   const recTopCap = new THREE.Mesh(
-    new THREE.CylinderGeometry(2.22, 2.22, 0.06, 28, 1, false, -Math.PI * 0.45, Math.PI * 0.9),
+    new THREE.CylinderGeometry(2.22, 2.22, 0.06, 32, 1, false, -Math.PI * 0.45, Math.PI * 0.9),
     marbleWallMat
   );
   recTopCap.scale.set(1.06, 1.0, 0.58);
@@ -1055,12 +1454,11 @@ export function buildArchitecturalBuilding(
   recPlinthLed.position.set(0, 0.03, -0.1);
   receptionGroup.add(recPlinthLed);
 
-  const recFloorHalo = createWarmAdditiveHalo(5.4, 2.6, textures.glowHalo, 0.2);
+  const recFloorHalo = createWarmAdditiveHalo(5.4, 2.6, textures.glowHalo, 0.12);
   recFloorHalo.rotation.x = -Math.PI / 2;
   recFloorHalo.position.set(0, 0.015, 0.72);
   receptionGroup.add(recFloorHalo);
 
-  // Sleek low marble+walnut credenza behind receptionists (1.02m height keeps Tech & AI vista 100% open!)
   const recBackdrop = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.02, 0.24), marbleBackWallVrayMat);
   recBackdrop.position.set(0, 0.51, -1.18);
   receptionGroup.add(recBackdrop);
@@ -1070,7 +1468,6 @@ export function buildArchitecturalBuilding(
     receptionGroup.add(rSlat);
   }
 
-  // Dual sleek reception monitors offset slightly inward + 2 elevated realistic seated receptionists
   for (const [rx, monOffset, kind] of [
     [-0.95, 0.28, 'male_thobe'],
     [0.95, -0.28, 'female_abaya'],
@@ -1092,7 +1489,6 @@ export function buildArchitecturalBuilding(
   }
   root.add(receptionGroup);
 
-  // Standing Glowing Blue Digital Info Kiosk (x = 3.1, z = 21.0)
   const kioskGroup = new THREE.Group();
   kioskGroup.position.set(3.1, 0, 21.0);
   const kioskBase = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.06, 0.44), blackSteelMat);
@@ -1116,9 +1512,12 @@ export function buildArchitecturalBuilding(
   kioskGroup.add(kioskScreen);
   root.add(kioskGroup);
 
-  // Brushed-Steel Speed-Gate Turnstiles with Glowing Green LED Arrows + RFID Top Pads + Planters (z = 20.85)
   const brushedSteelMat = new THREE.MeshStandardMaterial({
     color: 0xc8cdd3,
+    normalMap: textures.metalBrushedNormal,
+    normalScale: new THREE.Vector2(0.28, 0.28),
+    roughnessMap: textures.metalBrushedRoughness,
+    metalnessMap: useSecondary ? textures.metalBrushedMetalness : undefined,
     roughness: 0.2,
     metalness: 0.9,
   });
@@ -1126,7 +1525,7 @@ export function buildArchitecturalBuilding(
     map: textures.turnstileArrow,
     emissive: 0x4ade80,
     emissiveMap: textures.turnstileArrow,
-    emissiveIntensity: 1.45,
+    emissiveIntensity: 1.4,
     roughness: 0.2,
   });
   for (const bank of [
@@ -1136,18 +1535,16 @@ export function buildArchitecturalBuilding(
     bank.forEach((tx, idx) => {
       const gate = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.98, 1.05), brushedSteelMat);
       gate.position.set(tx, 0.49, 20.85);
-      gate.castShadow = true;
+      gate.castShadow = useShadows;
       root.add(gate);
       const topStrip = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.036, 1.06), brushedSteelMat);
       topStrip.position.set(tx, 0.995, 20.85);
       root.add(topStrip);
 
-      // Sleek dark glass RFID card reader pad on top
       const rfidPad = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.015, 0.18), blackSteelMat);
       rfidPad.position.set(tx, 1.018, 21.18);
       root.add(rfidPad);
 
-      // Glowing green directional arrow display on front & back ends
       for (const [gz, rotY] of [
         [21.382, 0],
         [20.318, Math.PI],
@@ -1174,12 +1571,24 @@ export function buildArchitecturalBuilding(
     const planterBox = new THREE.Mesh(new THREE.BoxGeometry(pw, 0.56, 0.95), marbleWallMat);
     planterBox.position.set(px, 0.28, 20.85);
     root.add(planterBox);
-    const p = createBotanicalPalm(1.75, potMat, soilMat, frondMatA, frondMatB, disposables);
+    const p = createBotanicalPalm(
+      1.75,
+      potMat,
+      soilMat,
+      palmBarkMat,
+      frondMatA,
+      frondMatB,
+      animatedFoliage,
+      palmGeoCache,
+      disposables,
+      0.008,
+      px,
+      usePropShadows
+    );
     p.position.set(px, 0.36, 20.85);
     root.add(p);
   }
 
-  // Left & Right Cream Sofa Waiting Lounges with Warm Lamps & Seated Visitors
   const lampShadeMat = new THREE.MeshStandardMaterial({
     color: 0xfff8ea,
     emissive: 0xffd58f,
@@ -1195,14 +1604,14 @@ export function buildArchitecturalBuilding(
     const lRug = new THREE.Mesh(new THREE.PlaneGeometry(5.2, 4.1), rugMat);
     lRug.rotation.x = -Math.PI / 2;
     lRug.position.y = 0.015;
+    lRug.receiveShadow = useShadows;
     lounge.add(lRug);
 
-    const sofa = createLuxuryThreeSeatSofa(creamFabricMat, woodWalnutMat);
+    const sofa = createLuxuryThreeSeatSofa(creamFabricMat, woodWalnutMat, loungePillowMat);
     sofa.position.set(side * 1.95, 0, 0);
     sofa.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2;
     lounge.add(sofa);
 
-    // Seated visitor on main sofa
     const visitor = createSeatedLobbyPerson(side === -1 ? 'female_abaya' : 'male_thobe', textures);
     visitor.position.set(side * 1.82, 0, 0.28);
     visitor.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2;
@@ -1212,7 +1621,7 @@ export function buildArchitecturalBuilding(
       [-1.42, 0],
       [1.42, Math.PI],
     ]) {
-      const arm = createArmchair(creamFabricMat, woodWalnutMat);
+      const arm = createArmchair(creamFabricMat, woodWalnutMat, loungePillowMat, propPool, usePropShadows);
       arm.position.set(0, 0, az);
       arm.rotation.y = rotY;
       lounge.add(arm);
@@ -1220,17 +1629,16 @@ export function buildArchitecturalBuilding(
 
     const coffeeTbl = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 1.55), woodWalnutMat);
     coffeeTbl.position.set(0.15 * side, 0.4, 0);
+    coffeeTbl.castShadow = usePropShadows;
     lounge.add(coffeeTbl);
     const tblBase = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.36, 1.1), blackSteelMat);
     tblBase.position.set(0.15 * side, 0.18, 0);
     lounge.add(tblBase);
 
-    // White floral bowl on coffee table
-    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.11, 0.1, 12), potMat);
+    const bowl = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.11, 0.1, 14), potMat);
     bowl.position.set(0.15 * side, 0.47, 0);
     lounge.add(bowl);
 
-    // Side table + glowing frosted-glass spherical lamp
     const sideTbl = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 0.56, 16), woodWalnutMat);
     sideTbl.position.set(side * 1.92, 0.28, -1.55);
     lounge.add(sideTbl);
@@ -1241,23 +1649,41 @@ export function buildArchitecturalBuilding(
     lampGlobe.position.set(side * 1.92, 0.82, -1.55);
     lounge.add(lampGlobe);
 
-    const loungePalm = createBotanicalPalm(1.85, potMat, soilMat, frondMatA, frondMatB, disposables);
+    const loungePalm = createBotanicalPalm(
+      1.85,
+      potMat,
+      soilMat,
+      palmBarkMat,
+      frondMatA,
+      frondMatB,
+      animatedFoliage,
+      palmGeoCache,
+      disposables,
+      0.008,
+      side * 1.7,
+      usePropShadows
+    );
     loungePalm.position.set(side * 2.3, 0, 1.65);
     lounge.add(loungePalm);
 
     root.add(lounge);
   }
 
-  // Exterior Paved Plaza Walkway, Sleek Portal Header & Double Frameless Entrance Doors (z = 23.0 .. 34.5)
+  // Exterior Paved Plaza Walkway, Sleek Portal Header & Double Frameless Entrance Doors
   const plazaMat = new THREE.MeshStandardMaterial({
     map: textures.plazaStone,
+    normalMap: textures.plazaNormal,
+    normalScale: new THREE.Vector2(0.42, 0.42),
+    roughnessMap: textures.plazaRoughness,
+    aoMap: useSecondary ? textures.plazaAo : undefined,
+    aoMapIntensity: 0.42,
     color: 0xe6ddd0,
     roughness: 0.72,
     metalness: 0.04,
   });
   const plazaWalkway = new THREE.Mesh(new THREE.BoxGeometry(16, 0.06, 12.5), plazaMat);
   plazaWalkway.position.set(0, -0.025, 29.2);
-  plazaWalkway.receiveShadow = true;
+  plazaWalkway.receiveShadow = useShadows;
   root.add(plazaWalkway);
 
   const mainThresholdStrip = new THREE.Mesh(new THREE.BoxGeometry(6.8, 0.025, 0.16), warmLedMat);
@@ -1270,12 +1696,17 @@ export function buildArchitecturalBuilding(
 
     const portalPier = new THREE.Mesh(new THREE.BoxGeometry(0.55, 13.8, 0.65), marbleWallMat);
     portalPier.position.set(side + Math.sign(side) * 0.25, 6.9, 23.12);
-    portalPier.castShadow = true;
+    portalPier.castShadow = useShadows;
     root.add(portalPier);
+
+    const portalPlinth = new THREE.Mesh(new THREE.BoxGeometry(0.61, 0.14, 0.71), bronzeFrameMat);
+    portalPlinth.position.set(side + Math.sign(side) * 0.25, 0.07, 23.12);
+    root.add(portalPlinth);
 
     for (const bz of [26.2, 29.4]) {
       const bollard = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.85, 0.14), bronzeFrameMat);
       bollard.position.set(side + Math.sign(side) * 0.35, 0.425, bz);
+      bollard.castShadow = usePropShadows;
       root.add(bollard);
       const bollardCap = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.08, 0.12), warmLedMat);
       bollardCap.position.set(side + Math.sign(side) * 0.35, 0.82, bz);
@@ -1283,13 +1714,25 @@ export function buildArchitecturalBuilding(
     }
 
     for (const bz of [25.0, 28.2]) {
-      const extPalm = createBotanicalPalm(2.25, potMat, soilMat, frondMatA, frondMatB, disposables);
+      const extPalm = createBotanicalPalm(
+        2.25,
+        potMat,
+        soilMat,
+        palmBarkMat,
+        frondMatA,
+        frondMatB,
+        animatedFoliage,
+        palmGeoCache,
+        disposables,
+        0.022,
+        bz + side,
+        usePropShadows
+      );
       extPalm.position.set(side + Math.sign(side) * 1.1, 0.01, bz);
       root.add(extPalm);
     }
   }
 
-  // Slim Architectural Entrance Transom Header (leaves upper glass & soaring atrium skylight wide visible!)
   const canopyGroup = new THREE.Group();
   canopyGroup.position.set(0, 4.05, 23.18);
   const canopyBeam = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.82, 0.32), bronzeFrameMat);
@@ -1314,7 +1757,6 @@ export function buildArchitecturalBuilding(
   canopyGroup.add(canopySign);
   root.add(canopyGroup);
 
-  // Main Double Frameless Tempered Glass Entrance Doors (Wide Open at z = 23.0)
   const mainLeftDoor = createGlassDoorLeaf(1.55, 3.55, pavilionGlassMat, bronzeFrameMat, -1.25, false);
   mainLeftDoor.position.set(-3.35, 0, 23.0);
   root.add(mainLeftDoor);
@@ -1323,17 +1765,17 @@ export function buildArchitecturalBuilding(
   mainRightDoor.position.set(3.35, 0, 23.0);
   root.add(mainRightDoor);
 
-  if (!isSoftwareGl) {
+  if (quality.useRectAreaLights) {
     RectAreaLightUniformsLib.init();
     for (const cx of [-7.25, 7.25]) {
       for (const lz of [-8.0, 9.0]) {
-        const rectLight = new THREE.RectAreaLight(0xffd8a2, 0.45, 2.0, 14.0);
+        const rectLight = new THREE.RectAreaLight(0xffd8a2, 0.42, 2.0, 14.0);
         rectLight.position.set(cx, 5.2, lz);
         rectLight.lookAt(cx, 0, lz);
         root.add(rectLight);
       }
     }
-    const entranceRect = new THREE.RectAreaLight(0xffe0b5, 0.55, 6.0, 2.2);
+    const entranceRect = new THREE.RectAreaLight(0xffe0b5, 0.5, 6.0, 2.2);
     entranceRect.position.set(0, 3.88, 22.0);
     entranceRect.lookAt(0, 0, 21.0);
     root.add(entranceRect);
@@ -1363,7 +1805,6 @@ export function buildArchitecturalBuilding(
       backing.receiveShadow = true;
       wallGroup.add(backing);
 
-      // Rich walnut fluted vertical bands flanking the marble center wall + golden edge LEDs
       for (const side of [-1, 1]) {
         const bandCenter = side * (length * 0.365);
         const slatBacking = new THREE.Mesh(
@@ -1388,7 +1829,7 @@ export function buildArchitecturalBuilding(
         vLed.position.set(seg.thickness * 0.56, seg.height / 2, side * (length * 0.25));
         wallGroup.add(vLed);
 
-        const vAmber = createAmberWallHalo(0.55, seg.height - 0.1, textures.amberWallHalo, 0.55);
+        const vAmber = createAmberWallHalo(0.55, seg.height - 0.1, textures.amberWallHalo, 0.42);
         vAmber.rotation.y = Math.PI / 2;
         vAmber.position.set(seg.thickness * 0.55, seg.height / 2, side * (length * 0.25));
         wallGroup.add(vAmber);
@@ -1416,7 +1857,6 @@ export function buildArchitecturalBuilding(
       glass.renderOrder = 2;
       wallGroup.add(glass);
 
-      // Hairline dark-bronze perimeter channels (NO heavy black cage grid!)
       const bottomRail = new THREE.Mesh(
         new THREE.BoxGeometry(isCurtain ? 0.12 : 0.038, 0.032, length),
         bronzeFrameMat
@@ -1431,7 +1871,6 @@ export function buildArchitecturalBuilding(
       topRail.position.y = seg.height - 0.021;
       wallGroup.add(topRail);
 
-      // Warm golden jewel-box floor rim light along pavilion glass edges (matches IMG_8835!)
       if (!isCurtain) {
         const floorLed = new THREE.Mesh(
           new THREE.BoxGeometry(0.022, 0.018, length - 0.08),
@@ -1441,7 +1880,6 @@ export function buildArchitecturalBuilding(
         wallGroup.add(floorLed);
       }
 
-      // Only end posts + slim mid-mullions for crisp architectural glass storefront framing (video 00:11-00:17)
       if (isCurtain) {
         const postCount = Math.max(2, Math.round(length / 2.6) + 1);
         for (let i = 0; i < postCount; i++) {
@@ -1480,7 +1918,13 @@ export function buildArchitecturalBuilding(
     root.add(wallGroup);
   }
 
-  // 7. Interior Details per Glass Pavilion (Exact Photo Fidelity)
+  // Shared cubicle partition geometries (reused across all staff cubicles)
+  const cubicleWingGeo = new THREE.BoxGeometry(0.036, 1.16, 0.78);
+  const cubicleFrontGeo = new THREE.BoxGeometry(1.56, 0.72, 0.036);
+  const cubicleBaseLedGeo = new THREE.BoxGeometry(1.48, 0.022, 0.025);
+  disposables.push(cubicleWingGeo, cubicleFrontGeo, cubicleBaseLedGeo);
+
+  // 7. Interior Details per Glass Pavilion
   for (const room of ROOMS) {
     if (room.id === 'atrium') continue;
 
@@ -1491,7 +1935,6 @@ export function buildArchitecturalBuilding(
     const cz = (minZ + maxZ) / 2;
     const interiorH = 3.35;
 
-    // 7A. Cantilevered Dark-Walnut Perimeter Fascia Canopies & Glowing Soffit LED Coves (Zero roof slab blocking isometric view!)
     for (const [bw, bd, bx, bz] of [
       [roomW + 0.16, 0.24, cx, minZ + 0.04],
       [roomW + 0.16, 0.24, cx, maxZ + 0.02],
@@ -1500,7 +1943,7 @@ export function buildArchitecturalBuilding(
     ]) {
       const canopyBand = new THREE.Mesh(new THREE.BoxGeometry(bw, 0.52, bd), woodWalnutMat);
       canopyBand.position.set(bx, 3.24, bz);
-      canopyBand.castShadow = true;
+      canopyBand.castShadow = useShadows;
       root.add(canopyBand);
 
       const bronzeCap = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.02, 0.04, bd + 0.02), bronzeFrameMat);
@@ -1522,21 +1965,19 @@ export function buildArchitecturalBuilding(
       root.add(strip);
     }
 
-    // Vertical warm golden LED corner strips down the front pavilion pillars (ac35b7eb & 28c55a15)
     for (const cornerX of [minX + 0.02, maxX - 0.02]) {
       const vCornerLed = new THREE.Mesh(new THREE.BoxGeometry(0.032, 3.32, 0.042), warmLedMat);
       vCornerLed.position.set(cornerX, 1.66, maxZ + 0.048);
       root.add(vCornerLed);
     }
 
-    // Luxury woven charcoal-taupe area rugs
     if (room.managerSplitX !== undefined) {
       const leftW = room.managerSplitX - minX - 0.55;
       const leftCx = (minX + room.managerSplitX) / 2;
       const mgrRug = new THREE.Mesh(new THREE.PlaneGeometry(leftW, roomD - 0.9), rugMat);
       mgrRug.rotation.x = -Math.PI / 2;
       mgrRug.position.set(leftCx, 0.018, cz + 0.05);
-      mgrRug.receiveShadow = true;
+      mgrRug.receiveShadow = useShadows;
       root.add(mgrRug);
 
       const rightW = maxX - room.managerSplitX - 0.7;
@@ -1544,17 +1985,16 @@ export function buildArchitecturalBuilding(
       const staffRug = new THREE.Mesh(new THREE.PlaneGeometry(rightW, roomD - 1.15), rugMat);
       staffRug.rotation.x = -Math.PI / 2;
       staffRug.position.set(rightCx, 0.018, cz + 0.1);
-      staffRug.receiveShadow = true;
+      staffRug.receiveShadow = useShadows;
       root.add(staffRug);
     } else {
       const rug = new THREE.Mesh(new THREE.PlaneGeometry(roomW - 0.85, roomD - 1.05), rugMat);
       rug.rotation.x = -Math.PI / 2;
       rug.position.set(cx, 0.018, cz + 0.08);
-      rug.receiveShadow = true;
+      rug.receiveShadow = useShadows;
       root.add(rug);
     }
 
-    // Frameless tempered glass swinging doors angled wide outward (clear sightlines into every office)
     const doorW = 0.9;
     const doorH = 2.66;
     const doorX = room.id === 'collections' ? cx - 1.5 : cx;
@@ -1573,14 +2013,13 @@ export function buildArchitecturalBuilding(
       root.add(splitLeaf);
     }
 
-    // 7B. Full-Width Obsidian+Gold Backlit Front Transom Signs on ALL 9 Pavilions (ac35b7eb & 28c55a15)
     const signTex = textures.pavilionSigns[room.id];
     const transomTex = textures.transomSigns[room.id];
     const signMat = new THREE.MeshStandardMaterial({
       map: signTex,
       emissive: 0xffd594,
       emissiveMap: signTex,
-      emissiveIntensity: 0.88,
+      emissiveIntensity: 0.86,
       roughness: 0.85,
       metalness: 0.02,
       envMapIntensity: 0.05,
@@ -1589,7 +2028,7 @@ export function buildArchitecturalBuilding(
       map: transomTex,
       emissive: 0xffd594,
       emissiveMap: transomTex,
-      emissiveIntensity: 0.92,
+      emissiveIntensity: 0.9,
       roughness: 0.85,
       metalness: 0.02,
       envMapIntensity: 0.05,
@@ -1614,7 +2053,6 @@ export function buildArchitecturalBuilding(
     frontFace.position.set(cx, transomY, transomZ + 0.034);
     root.add(frontFace);
 
-    // Top & bottom glowing gold header trims framing the full-width obsidian signboard
     for (const trimOffset of [-fullTransomH / 2 - 0.02, fullTransomH / 2 + 0.02]) {
       const goldTrim = new THREE.Mesh(
         new THREE.BoxGeometry(fullTransomW + 0.96, 0.034, 0.07),
@@ -1624,7 +2062,6 @@ export function buildArchitecturalBuilding(
       root.add(goldTrim);
     }
 
-    // Flanking fluted gold-walnut accent cheeks completing the 11m pavilion width
     for (const side of [-1, 1]) {
       for (let f = 0; f < 4; f++) {
         const slat = new THREE.Mesh(new THREE.BoxGeometry(0.06, fullTransomH, 0.06), goldSlatMat);
@@ -1633,7 +2070,6 @@ export function buildArchitecturalBuilding(
       }
     }
 
-    // Keep interior back-wall signboards on operational bays for close-up indoor continuity
     if (['quality', 'cx', 'tech_ai', 'collections'].includes(room.id)) {
       const boardW = room.id === 'collections' ? 4.4 : 4.25;
       const boardH = 0.62;
@@ -1641,7 +2077,7 @@ export function buildArchitecturalBuilding(
       const wallSignY = 2.68;
       const wallSignZ = minZ + 0.17;
 
-      const amberHalo = createAmberWallHalo(boardW + 1.4, boardH + 0.85, textures.amberWallHalo, 0.88);
+      const amberHalo = createAmberWallHalo(boardW + 1.4, boardH + 0.85, textures.amberWallHalo, 0.56);
       amberHalo.position.set(wallSignX, wallSignY, wallSignZ - 0.015);
       root.add(amberHalo);
 
@@ -1654,13 +2090,12 @@ export function buildArchitecturalBuilding(
       root.add(face);
     }
 
-    // Full-Span Corridor-Facing Obsidian+Gold Transom Signs inside the walnut canopy facing Left (-7.25) and Right (+7.25) corridors (video 00:07-00:18)
     const sideTransomTex = textures.sideTransomSigns[room.id];
     const sideTransomMat = new THREE.MeshStandardMaterial({
       map: sideTransomTex,
       emissive: 0xffd594,
       emissiveMap: sideTransomTex,
-      emissiveIntensity: 0.92,
+      emissiveIntensity: 0.9,
       roughness: 0.84,
       metalness: 0.02,
       envMapIntensity: 0.05,
@@ -1691,7 +2126,6 @@ export function buildArchitecturalBuilding(
       sInnerFace.position.set(cw.sideX + (cw.faceRight ? -0.115 : 0.115), sideY, cz);
       root.add(sInnerFace);
 
-      // Top & bottom gold rim trims matching front transom
       for (const trimOffset of [-sideSignH / 2 - 0.018, sideSignH / 2 + 0.018]) {
         const sTrim = new THREE.Mesh(
           new THREE.BoxGeometry(0.07, 0.03, sideSignW + 0.8),
@@ -1710,7 +2144,6 @@ export function buildArchitecturalBuilding(
       }
     }
 
-    // 7C. Open-Front Backlit Walnut Bookshelves + Warm Cubby Wash + Trailing Ivy
     const addOpenBookshelf = (bx: number, bz: number, shelfW: number, hasTrailingIvy = false) => {
       const shelfGroup = new THREE.Group();
       shelfGroup.position.set(bx, 0, bz);
@@ -1747,16 +2180,16 @@ export function buildArchitecturalBuilding(
         shelfGroup.add(strip);
 
         if (ti < 3) {
-          const binders = createBinderRow(4, binderMat, labelMat);
+          const binders = createBinderRow(4, binderMat, labelMat, propPool);
           binders.position.set(ti % 2 === 0 ? -shelfW * 0.22 : shelfW * 0.22, sy + 0.02, 0.02);
           shelfGroup.add(binders);
 
           if (hasTrailingIvy && ti === 2) {
-            const ivy = createTrailingIvyCluster(potMat, ivyMat);
+            const ivy = createTrailingIvyCluster(potMat, ivyMat, propPool);
             ivy.position.set(shelfW * 0.24, sy + 0.02, 0.04);
             shelfGroup.add(ivy);
           } else {
-            const trophy = createGoldTrophy(goldAccentMat, blackSteelMat);
+            const trophy = createGoldTrophy(goldAccentMat, blackSteelMat, propPool);
             trophy.position.set(ti % 2 === 0 ? shelfW * 0.24 : -shelfW * 0.24, sy + 0.02, 0.04);
             shelfGroup.add(trophy);
           }
@@ -1777,7 +2210,6 @@ export function buildArchitecturalBuilding(
       }
     }
 
-    // 7D. Glowing Square Bronze-Walnut Wall Icon Plaques + Fluted Walnut Backing Panels
     const wallIconTex = textures.wallIcons[room.id];
     const iconPlaqueMat = new THREE.MeshStandardMaterial({
       map: wallIconTex,
@@ -1800,7 +2232,7 @@ export function buildArchitecturalBuilding(
         }
       }
 
-      const amberHalo = createAmberWallHalo(size * 1.95, size * 1.95, textures.amberWallHalo, 0.78);
+      const amberHalo = createAmberWallHalo(size * 1.95, size * 1.95, textures.amberWallHalo, 0.52);
       amberHalo.position.set(ix, iy, iz - 0.008);
       root.add(amberHalo);
 
@@ -1827,7 +2259,6 @@ export function buildArchitecturalBuilding(
       }
     }
 
-    // 7E. Wall Dashboards, Floating Shelves, AI Cloud+Circuit Traces & Framed Art
     if (room.hasWallScreen) {
       const tvX = room.id === 'ceo' ? cx : mgrCx - 0.25;
       const tvFrame = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.32, 0.05), blackSteelMat);
@@ -1885,17 +2316,43 @@ export function buildArchitecturalBuilding(
         led.position.set(sx, 1.875, minZ + 0.26);
         root.add(led);
         if (dir === -1) {
-          const binders = createBinderRow(4, binderMat, labelMat);
+          const binders = createBinderRow(4, binderMat, labelMat, propPool);
           binders.position.set(sx - 0.18, 1.92, minZ + 0.26);
           root.add(binders);
-          const miniP = createBotanicalPalm(0.42, potMat, soilMat, frondMatA, frondMatB, disposables);
+          const miniP = createBotanicalPalm(
+            0.42,
+            potMat,
+            soilMat,
+            palmBarkMat,
+            frondMatA,
+            frondMatB,
+            animatedFoliage,
+            palmGeoCache,
+            disposables,
+            0.004,
+            sx,
+            false
+          );
           miniP.position.set(sx + 0.34, 1.92, minZ + 0.26);
           root.add(miniP);
         } else {
-          const trophy = createGoldTrophy(goldAccentMat, blackSteelMat);
+          const trophy = createGoldTrophy(goldAccentMat, blackSteelMat, propPool);
           trophy.position.set(sx - 0.3, 1.92, minZ + 0.26);
           root.add(trophy);
-          const miniP = createBotanicalPalm(0.42, potMat, soilMat, frondMatA, frondMatB, disposables);
+          const miniP = createBotanicalPalm(
+            0.42,
+            potMat,
+            soilMat,
+            palmBarkMat,
+            frondMatA,
+            frondMatB,
+            animatedFoliage,
+            palmGeoCache,
+            disposables,
+            0.004,
+            sx,
+            false
+          );
           miniP.position.set(sx + 0.26, 1.92, minZ + 0.26);
           root.add(miniP);
         }
@@ -1911,23 +2368,35 @@ export function buildArchitecturalBuilding(
       led.position.set(shelfMidX, 1.895, minZ + 0.26);
       root.add(led);
 
-      const binders = createBinderRow(4, binderMat, labelMat);
+      const binders = createBinderRow(4, binderMat, labelMat, propPool);
       binders.position.set(shelfMidX + shelfW * 0.28, 1.94, minZ + 0.26);
       root.add(binders);
-      const trophy = createGoldTrophy(goldAccentMat, blackSteelMat);
+      const trophy = createGoldTrophy(goldAccentMat, blackSteelMat, propPool);
       trophy.position.set(shelfMidX, 1.94, minZ + 0.26);
       root.add(trophy);
-      const miniPlant = createBotanicalPalm(0.46, potMat, soilMat, frondMatA, frondMatB, disposables);
+      const miniPlant = createBotanicalPalm(
+        0.46,
+        potMat,
+        soilMat,
+        palmBarkMat,
+        frondMatA,
+        frondMatB,
+        animatedFoliage,
+        palmGeoCache,
+        disposables,
+        0.004,
+        shelfMidX,
+        false
+      );
       miniPlant.position.set(shelfMidX - shelfW * 0.28, 1.94, minZ + 0.26);
       root.add(miniPlant);
     }
 
-    // Executive Linear & Ring Chandeliers above manager bays (matches 13d170f5 & vid-2.jpg)
     if (room.id === 'ceo' || room.id === 'planning' || room.id === 'analytics' || room.id === 'legal' || room.id === 'cx') {
       const pendX = room.id === 'ceo' ? cx : mgrCx;
       const pendZ = cz - 0.45;
       if (room.id === 'legal' || room.id === 'cx') {
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.018, 8, 28), warmLedMat);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.45, 0.018, 8, 24), warmLedMat);
         ring.rotation.x = Math.PI / 2;
         ring.position.set(pendX, 2.75, pendZ);
         root.add(ring);
@@ -1985,32 +2454,33 @@ export function buildArchitecturalBuilding(
     if (room.id === 'ceo') {
       const credenza = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.82, 2.3), woodWalnutMat);
       credenza.position.set(maxX - 0.42, 0.41, cz - 0.4);
+      credenza.castShadow = usePropShadows;
       root.add(credenza);
       for (let ti = -1; ti <= 1; ti++) {
-        const trophy = createGoldTrophy(goldAccentMat, blackSteelMat);
+        const trophy = createGoldTrophy(goldAccentMat, blackSteelMat, propPool);
         trophy.position.set(maxX - 0.42, 0.82, cz - 0.4 + ti * 0.65);
         root.add(trophy);
       }
       for (const az of [cz - 0.9, cz + 0.5]) {
-        const arm = createArmchair(creamFabricMat, woodWalnutMat);
+        const arm = createArmchair(creamFabricMat, woodWalnutMat, loungePillowMat, propPool, usePropShadows);
         arm.position.set(minX + 1.05, 0, az);
         arm.rotation.y = Math.PI / 2.6;
         root.add(arm);
       }
-      const coffeeTbl = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.06, 20), marbleWallMat);
+      const coffeeTbl = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.06, 18), marbleWallMat);
       coffeeTbl.position.set(minX + 1.85, 0.42, cz - 0.2);
       root.add(coffeeTbl);
-      const tblPed = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.4, 16), bronzeFrameMat);
+      const tblPed = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.4, 14), bronzeFrameMat);
       tblPed.position.set(minX + 1.85, 0.2, cz - 0.2);
       root.add(tblPed);
     }
 
-    // Collections special layout: credenza + binders + manager/supervisor wall plaques
     if (room.id === 'collections') {
       const credenza = new THREE.Mesh(new THREE.BoxGeometry(3.9, 0.78, 0.5), woodWalnutMat);
       credenza.position.set(cx - 1.15, 0.39, minZ + 0.44);
+      credenza.castShadow = usePropShadows;
       root.add(credenza);
-      const binders = createBinderRow(6, binderMat, labelMat);
+      const binders = createBinderRow(6, binderMat, labelMat, propPool);
       binders.position.set(cx + 0.25, 0.78, minZ + 0.44);
       root.add(binders);
 
@@ -2034,50 +2504,71 @@ export function buildArchitecturalBuilding(
       }
     }
 
-    // 7F. Acoustic Privacy Cubicle Wings Anchored Directly to Actual Staff DESKS (Zero Clipping!)
     if (room.hasPrivacyCubicles) {
       const staffDesks = DESKS.filter((d) => d.departmentId === room.id && !d.isExecutiveDesk);
       for (const sd of staffDesks) {
-        // Side privacy wing dividers hugging each workstation
         for (const sx of [-0.78, 0.78]) {
-          const wing = new THREE.Mesh(new THREE.BoxGeometry(0.036, 1.16, 0.78), cubicleMat);
+          const wing = new THREE.Mesh(cubicleWingGeo, cubicleMat);
           wing.position.set(sd.x + sx, 0.58, sd.z - 0.04);
           root.add(wing);
         }
-        // Modesty / front panel on visitor side (+0.38m) with under-cabinet warm LED edge (5A9BC5DB / 6a0e9bff)
         if (room.id !== 'collections') {
-          const frontPanel = new THREE.Mesh(new THREE.BoxGeometry(1.56, 0.72, 0.036), cubicleMat);
+          const frontPanel = new THREE.Mesh(cubicleFrontGeo, cubicleMat);
           frontPanel.position.set(sd.x, 0.38, sd.z + 0.37);
           root.add(frontPanel);
 
-          const baseLed = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.022, 0.025), warmLedMat);
+          const baseLed = new THREE.Mesh(cubicleBaseLedGeo, warmLedMat);
           baseLed.position.set(sd.x, 0.035, sd.z + 0.395);
           root.add(baseLed);
         }
       }
     }
 
-    // 7G. Lush Feathered Potted Botanical Palms Framing Pavilion Corners
-    for (const [px, pz, ph] of [
+    for (const [idx, [px, pz, ph]] of ([
       [minX + 0.46, maxZ - 0.48, 1.85],
       [maxX - 0.46, maxZ - 0.48, 1.72],
       [minX + 0.48, minZ + 0.68, 1.55],
       [maxX - 0.48, minZ + 0.68, 1.55],
-    ]) {
-      const palm = createBotanicalPalm(ph, potMat, soilMat, frondMatA, frondMatB, disposables);
+    ] as const).entries()) {
+      const palm = createBotanicalPalm(
+        ph,
+        potMat,
+        soilMat,
+        palmBarkMat,
+        frondMatA,
+        frondMatB,
+        animatedFoliage,
+        palmGeoCache,
+        disposables,
+        0.008,
+        idx + cx + cz,
+        usePropShadows
+      );
       palm.position.set(px, 0, pz);
       root.add(palm);
     }
   }
 
+  const updateAnimations = (elapsedSec: number) => {
+    for (let i = 0; i < animatedFoliage.length; i++) {
+      const node = animatedFoliage[i];
+      const t = elapsedSec * node.speed + node.phase;
+      node.group.rotation.z = node.baseRotZ + Math.sin(t) * node.amplitude;
+      node.group.rotation.x = node.baseRotX + Math.cos(t * 0.78) * node.amplitude * 0.65;
+    }
+  };
+
   return {
     root,
     skylightRoofGroup,
+    updateAnimations,
     dispose: () => {
+      const seenGeos = new Set<THREE.BufferGeometry>();
       const seenMats = new Set<THREE.Material>();
       root.traverse((obj) => {
         const mesh = obj as THREE.Mesh;
-        if (mesh.geometry) {
+        if (mesh.geometry && !seenGeos.has(mesh.geometry)) {
+          seenGeos.add(mesh.geometry);
           mesh.geometry.dispose();
         }
         const mat = mesh.material;

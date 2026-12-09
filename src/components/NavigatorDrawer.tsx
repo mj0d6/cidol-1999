@@ -44,12 +44,18 @@ export function NavigatorDrawer({
   }
 
   const filteredEmployees = useMemo(() => {
-    const q = searchQuery.trim();
+    const q = searchQuery.trim().toLowerCase();
     return EMPLOYEES.filter((emp) => {
-      if (deptFilter !== 'all' && emp.departmentId !== deptFilter) return false;
+      if (deptFilter !== 'all' && emp.zoneId !== deptFilter) return false;
       if (!q) return true;
-      const deptName = getDepartmentById(emp.departmentId).name;
-      return emp.firstName.includes(q) || emp.title.includes(q) || deptName.includes(q);
+      const dept = getDepartmentById(emp.zoneId);
+      return (
+        emp.firstName.toLowerCase().includes(q) ||
+        emp.title.toLowerCase().includes(q) ||
+        emp.agentId.toLowerCase().includes(q) ||
+        emp.departmentId.toLowerCase().includes(q) ||
+        dept.name.toLowerCase().includes(q)
+      );
     });
   }, [searchQuery, deptFilter]);
 
@@ -132,7 +138,12 @@ export function NavigatorDrawer({
                   }`}
                 >
                   <div className="flex items-baseline justify-between gap-2">
-                    <span className="text-sm font-semibold text-stone-100">{dept.name}</span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-stone-800 text-amber-300 border border-stone-700 shrink-0">
+                        {dept.code}
+                      </span>
+                      <span className="text-sm font-semibold text-stone-100 truncate">{dept.name}</span>
+                    </div>
                     {dept.deskCount > 0 && (
                       <span className="text-xs text-amber-400 tabular-nums shrink-0">
                         {dept.deskCount} {dept.deskCount === 1 ? 'مكتب' : 'مكاتب'}
@@ -206,7 +217,7 @@ export function NavigatorDrawer({
 
             <div className="space-y-1.5">
               {filteredEmployees.map((emp) => {
-                const dept = getDepartmentById(emp.departmentId);
+                const dept = getDepartmentById(emp.zoneId);
                 return (
                   <button
                     key={emp.id}
@@ -215,11 +226,16 @@ export function NavigatorDrawer({
                     className="w-full text-right p-2.5 rounded-lg bg-stone-900/70 border border-stone-800 hover:border-amber-500/60 hover:bg-stone-800/80 transition-colors cursor-pointer"
                   >
                     <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-sm font-bold text-stone-100">{emp.firstName}</span>
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-stone-800 text-amber-300 border border-stone-700 shrink-0">
+                          {emp.agentId}
+                        </span>
+                        <span className="text-sm font-bold text-stone-100">{emp.firstName}</span>
+                      </div>
                       <span className="text-xs text-amber-400">{emp.title}</span>
                     </div>
                     <div className="mt-0.5 text-xs text-stone-400">
-                      {dept.name} · {dept.locationLabel}
+                      {emp.departmentId} · {dept.name} · {dept.locationLabel}
                     </div>
                   </button>
                 );
@@ -295,7 +311,7 @@ export function NavigatorDrawer({
                   }`}
                 >
                   <div className="font-semibold text-stone-100">التخطيط والأداء</div>
-                  <div className="text-amber-400 text-[10px] tabular-nums">3 مكاتب</div>
+                  <div className="text-amber-400 text-[10px] tabular-nums">D8 · 3 مكاتب</div>
                 </button>
                 <button
                   type="button"
@@ -307,7 +323,7 @@ export function NavigatorDrawer({
                   }`}
                 >
                   <div className="font-semibold text-amber-200">الرئيس التنفيذي</div>
-                  <div className="text-amber-400 text-[10px]">ماجد · 1 مكتب</div>
+                  <div className="text-amber-400 text-[10px]">CEO-01 · ماجد</div>
                 </button>
 
                 {/* Middle row (Z = 0, RTL order: Right -> Center -> Left) */}
@@ -321,7 +337,7 @@ export function NavigatorDrawer({
                   }`}
                 >
                   <div className="font-semibold text-stone-100">تجربة العملاء</div>
-                  <div className="text-amber-400 text-[10px] tabular-nums">4 مكاتب</div>
+                  <div className="text-amber-400 text-[10px] tabular-nums">D4 · 4 مكاتب</div>
                 </button>
                 <button
                   type="button"
@@ -332,8 +348,8 @@ export function NavigatorDrawer({
                       : 'border-stone-700 bg-stone-800/50 hover:border-amber-400'
                   }`}
                 >
-                  <div className="font-semibold text-stone-100">المراجعة القانونية</div>
-                  <div className="text-amber-400 text-[10px] tabular-nums">3 مكاتب</div>
+                  <div className="font-semibold text-stone-100">الشؤون القانونية</div>
+                  <div className="text-amber-400 text-[10px] tabular-nums">D7 · 3 مكاتب</div>
                 </button>
                 <button
                   type="button"
@@ -345,7 +361,7 @@ export function NavigatorDrawer({
                   }`}
                 >
                   <div className="font-semibold text-stone-100">الجودة والرقابة</div>
-                  <div className="text-amber-400 text-[10px] tabular-nums">3 مكاتب</div>
+                  <div className="text-amber-400 text-[10px] tabular-nums">D5 · 3 مكاتب</div>
                 </button>
 
                 {/* Front row (+Z, RTL order: Right -> Center -> Left) */}
@@ -358,8 +374,8 @@ export function NavigatorDrawer({
                       : 'border-stone-700 bg-stone-800/50 hover:border-amber-400'
                   }`}
                 >
-                  <div className="font-semibold text-stone-100">إدارة التحصيل</div>
-                  <div className="text-amber-400 text-[10px] tabular-nums">8 مكاتب</div>
+                  <div className="font-semibold text-stone-100">التحصيل الرقمي</div>
+                  <div className="text-amber-400 text-[10px] tabular-nums">D1 · 8 مكاتب</div>
                 </button>
                 <button
                   type="button"
@@ -371,7 +387,7 @@ export function NavigatorDrawer({
                   }`}
                 >
                   <div className="font-semibold text-stone-100">التقنية والذكاء</div>
-                  <div className="text-amber-400 text-[10px] tabular-nums">4 مكاتب</div>
+                  <div className="text-amber-400 text-[10px] tabular-nums">D6 · 4 مكاتب</div>
                 </button>
                 <button
                   type="button"
@@ -382,8 +398,8 @@ export function NavigatorDrawer({
                       : 'border-stone-700 bg-stone-800/50 hover:border-amber-400'
                   }`}
                 >
-                  <div className="font-semibold text-stone-100">تحليل المحافظ</div>
-                  <div className="text-amber-400 text-[10px] tabular-nums">4 مكاتب</div>
+                  <div className="font-semibold text-stone-100">البيانات والتحليل</div>
+                  <div className="text-amber-400 text-[10px] tabular-nums">D2 · 4 مكاتب</div>
                 </button>
               </div>
 

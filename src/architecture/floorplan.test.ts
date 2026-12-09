@@ -180,11 +180,41 @@ test('Voice navigation matcher and guided drone path resolve Arabic department c
   assert.equal(getZoneAtPosition(lastPt.x, lastPt.z), 'legal');
 });
 
+test('All 34 characters have unique operational agentIds, valid departmentId codes, and valid managerAgentId hierarchy', () => {
+  const expectedAgents = [
+    'CEO-01',
+    'D1-01', 'D1-02', 'D1-03', 'D1-04', 'D1-05', 'D1-06', 'D1-07', 'D1-08',
+    'D2-01', 'D2-02', 'D2-03', 'D2-04',
+    'D3-01', 'D3-02', 'D3-03', 'D3-04',
+    'D4-01', 'D4-02', 'D4-03', 'D4-04',
+    'D5-01', 'D5-02', 'D5-03',
+    'D6-01', 'D6-02', 'D6-03', 'D6-04',
+    'D7-01', 'D7-02', 'D7-03',
+    'D8-01', 'D8-02', 'D8-03',
+  ];
+  const agentIds = EMPLOYEES.map((e) => e.agentId);
+  assert.equal(new Set(agentIds).size, 34);
+  assert.deepEqual([...agentIds].sort(), [...expectedAgents].sort());
+
+  const agentSet = new Set(agentIds);
+  for (const emp of EMPLOYEES) {
+    if (emp.agentId === 'CEO-01') {
+      assert.equal(emp.managerAgentId, null);
+    } else {
+      assert.ok(emp.managerAgentId && agentSet.has(emp.managerAgentId), `Invalid managerAgentId for ${emp.agentId}`);
+    }
+    const dept = DEPARTMENTS.find((d) => d.id === emp.zoneId);
+    assert.ok(dept, `Missing dept for ${emp.id}`);
+    assert.equal(emp.departmentId, dept.code);
+  }
+});
+
 test('Complete voice manual covers all 34 employees, voices, instructions, and has zero forbidden branding', () => {
   const manual = buildCompleteVoiceManualMarkdown();
   assert.equal(manual.toLowerCase().includes('revans'), false);
   for (const emp of EMPLOYEES) {
     assert.ok(manual.includes(emp.id), `Missing employee id ${emp.id}`);
+    assert.ok(manual.includes(emp.agentId), `Missing agentId ${emp.agentId}`);
     assert.ok(manual.includes(emp.firstName), `Missing employee name ${emp.firstName}`);
     assert.ok(manual.includes(emp.title), `Missing employee title ${emp.title}`);
     assert.ok(manual.includes(emp.greeting), `Missing employee greeting ${emp.id}`);

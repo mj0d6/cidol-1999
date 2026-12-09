@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Component, type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   Building2,
   ChevronDown,
@@ -45,6 +45,41 @@ function formatTimer(sec: number): string {
   return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
+interface SceneErrorBoundaryState {
+  hasError: boolean;
+}
+
+class SceneErrorBoundary extends Component<
+  { children: ReactNode },
+  SceneErrorBoundaryState
+> {
+  state: SceneErrorBoundaryState = { hasError: false };
+
+  static getDerivedStateFromError(): SceneErrorBoundaryState {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="w-full h-full flex items-center justify-center bg-stone-950 px-6 text-center">
+          <div className="max-w-sm rounded-2xl bg-white/95 p-5 text-stone-900 shadow-2xl space-y-3">
+            <p className="text-sm font-bold">تعذّر عرض المشهد ثلاثي الأبعاد حاليًا.</p>
+            <button
+              type="button"
+              onClick={() => this.setState({ hasError: false })}
+              className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs cursor-pointer"
+            >
+              إعادة المحاولة
+            </button>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
 export default function App() {
   const isAutostart =
     typeof window !== 'undefined' &&
@@ -69,6 +104,8 @@ export default function App() {
   const padDraggingRef = useRef<boolean>(false);
   const padDownAtRef = useRef<number>(0);
   const tapTimerRef = useRef<number | null>(null);
+  const droneIndexRef = useRef<number>(0);
+  droneIndexRef.current = droneIndex;
 
   const movementIntentRef = useRef<MovementIntent>({
     forward: false,
@@ -131,16 +168,16 @@ export default function App() {
   };
 
   const handleStepDrone = (delta: number) => {
-    setDroneIndex((prevIdx) => {
-      const nextIdx = (prevIdx + delta + DRONE_KEYFRAMES.length) % DRONE_KEYFRAMES.length;
-      const targetSec = DRONE_KEYFRAMES[nextIdx].timeSec;
-      setDroneTimeSec(targetSec);
-      setDroneSeekRequest({ id: Date.now() + Math.random(), timeSec: targetSec });
-      return nextIdx;
-    });
+    const nextIdx = (droneIndexRef.current + delta + DRONE_KEYFRAMES.length) % DRONE_KEYFRAMES.length;
+    const targetSec = DRONE_KEYFRAMES[nextIdx].timeSec;
+    droneIndexRef.current = nextIdx;
+    setDroneIndex(nextIdx);
+    setDroneTimeSec(targetSec);
+    setDroneSeekRequest({ id: Date.now() + Math.random(), timeSec: targetSec });
   };
 
   const handleDroneProgress = useCallback((timeSec: number, kfIdx: number) => {
+    droneIndexRef.current = kfIdx;
     setDroneTimeSec(timeSec);
     setDroneIndex(kfIdx);
   }, []);
@@ -177,7 +214,7 @@ export default function App() {
       setDronePlaying(false);
       setViewMode('walk');
       setSelectedEmployee(emp);
-      setActiveZoneId(emp.departmentId);
+      setActiveZoneId(emp.zoneId);
       setDrawerOpen(false);
       issueTarget({ kind: 'employee', employeeId: emp.id });
     },
@@ -254,26 +291,31 @@ export default function App() {
 
   return (
     <main
-      className="relative w-screen h-screen overflow-hidden bg-stone-950 text-stone-900"
+      className="relative w-full h-[100dvh] overflow-hidden bg-stone-950 text-stone-900"
       data-zone={activeZoneId}
       data-mode={viewMode}
     >
       {/* Full-Viewport 3D Architectural Canvas */}
-      <OfficeSceneCanvas
-        viewMode={viewMode}
-        dronePlaying={dronePlaying}
-        droneIndex={droneIndex}
-        selectedEmployeeId={selectedEmployee?.id ?? null}
-        targetRequest={targetRequest}
-        droneSeekRequest={droneSeekRequest}
-        zoomRequest={zoomRequest}
-        movementIntentRef={movementIntentRef}
-        onZoneChange={setActiveZoneId}
-        onEmployeeSelect={handleSelectEmployee}
-        onDroneKeyframeChange={setDroneIndex}
-        onDroneProgress={handleDroneProgress}
-        onNearbyEmployeeChange={setNearbyEmployee}
-      />
+      <SceneErrorBoundary>
+        <OfficeSceneCanvas
+          viewMode={viewMode}
+          dronePlaying={dronePlaying}
+          droneIndex={droneIndex}
+          selectedEmployeeId={selectedEmployee?.id ?? null}
+          targetRequest={targetRequest}
+          droneSeekRequest={droneSeekRequest}
+          zoomRequest={zoomRequest}
+          movementIntentRef={movementIntentRef}
+          onZoneChange={setActiveZoneId}
+          onEmployeeSelect={handleSelectEmployee}
+          onDroneKeyframeChange={(idx) => {
+            droneIndexRef.current = idx;
+            setDroneIndex(idx);
+          }}
+          onDroneProgress={handleDroneProgress}
+          onNearbyEmployeeChange={setNearbyEmployee}
+        />
+      </SceneErrorBoundary>
 
       {/* Architectural Department Signboard Callout during Drone Sign / Entrance Phases */}
       {viewMode === 'drone' && currentKeyframe.signTitle && (
@@ -296,11 +338,11 @@ export default function App() {
           <button
             type="button"
             onClick={() => handleSelectEmployee(nearbyEmployee)}
-            className="px-4 py-2 rounded-xl bg-white/88 border border-amber-500/75 text-stone-900 shadow-xl hover:bg-white transition-colors cursor-pointer flex items-center gap-2 text-xs whitespace-nowrap"
+            className="px-4 py-2 rounded-xl bg-white/25 backdrop-blur-sm border border-white/60 text-white shadow-xl hover:bg-white/35 hover:border-white/90 transition-colors cursor-pointer flex items-center gap-2 text-xs whitespace-nowrap"
           >
-            <MessageSquare className="w-4 h-4 text-amber-600" />
-            <span>
-              مقابلة <strong className="text-amber-700">{nearbyEmployee.firstName}</strong> ({nearbyEmployee.title}) · اضغط E
+            <MessageSquare className="w-4 h-4 text-white drop-shadow-sm" />
+            <span className="font-semibold text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.65)]">
+              {nearbyEmployee.title} · اضغط لعرض التفاصيل (E)
             </span>
           </button>
         </div>

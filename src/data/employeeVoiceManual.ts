@@ -28,13 +28,15 @@ export function resolveVoiceForEmployee(emp: EmployeeSpec): string {
 }
 
 export function buildEmployeeSystemInstruction(emp: EmployeeSpec): string {
-  const dept = getDepartmentById(emp.departmentId);
+  const dept = getDepartmentById(emp.zoneId);
   const genderDesc = emp.gender === 'female' ? 'موظفة سعودية' : 'موظف سعودي';
   const roleTier = emp.isManager ? 'ومدير/مسؤول قيادي' : 'ضمن فريق العمل';
 
   return `أنت ${emp.firstName}، ${genderDesc} ${roleTier} في «${ORGANIZATION_NAME}».
+المعرّف التشغيلي: ${emp.agentId}
 المسمى الوظيفي: ${emp.title}
-الإدارة: ${dept.name} (${dept.locationLabel})
+الإدارة: ${emp.departmentId} — ${dept.name} (${dept.locationLabel})
+المدير المباشر: ${emp.managerAgentId ?? 'لا يوجد (القيادة العليا)'}
 وصف الإدارة: ${dept.description}
 الشاشة التي تتابعها أمامك الآن على مكتبك: ${emp.screenFocus}
 المؤشرات الظاهرة حاليًا على شاشتك: ${emp.screenMetrics.join(' | ')}
@@ -109,15 +111,15 @@ export function buildCompleteVoiceManualMarkdown(): string {
   lines.push('');
   lines.push('### 3. جدول توزيع الأصوات الذكية لكل موظف وموظفة (34 موظفًا)');
   lines.push('');
-  lines.push('| # | الاسم | المسمى الوظيفي | الإدارة | الجنس | الصوت الذكي (`voiceName`) |');
-  lines.push('|---:|---|---|---|---|---|');
+  lines.push('| # | المعرّف التشغيلي | الاسم | المسمى الوظيفي | الإدارة | المدير المباشر | الجنس | الصوت الذكي (`voiceName`) |');
+  lines.push('|---:|---|---|---|---|---|---|---|');
 
   EMPLOYEES.forEach((emp, idx) => {
-    const dept = getDepartmentById(emp.departmentId);
+    const dept = getDepartmentById(emp.zoneId);
     const voice = resolveVoiceForEmployee(emp);
     const genderLabel = emp.gender === 'female' ? 'أنثى' : 'ذكر';
     lines.push(
-      `| ${idx + 1} | ${emp.firstName} | ${emp.title} | ${dept.name} | ${genderLabel} | \`${voice}\` |`
+      `| ${idx + 1} | \`${emp.agentId}\` | ${emp.firstName} | ${emp.title} | ${emp.departmentId} — ${dept.name} | ${emp.managerAgentId ?? '—'} | ${genderLabel} | \`${voice}\` |`
     );
   });
 
@@ -149,9 +151,12 @@ export function buildCompleteVoiceManualMarkdown(): string {
       const locationReply = generateSimulatedReply(emp, 'حدثني عن موقع هذه الإدارة ومكاتبها.');
       const generalReply = generateSimulatedReply(emp, 'عطني نظرة عامة سريعة على وضع العمل الآن.');
 
-      lines.push(`### ${emp.firstName} — ${emp.title} (\`${emp.id}\`)`);
+      lines.push(`### ${emp.agentId} — ${emp.firstName} (${emp.title}) [\`${emp.id}\`]`);
       lines.push('');
-      lines.push(`- **الإدارة:** ${dept.name} (${dept.locationLabel})`);
+      lines.push(`- **المعرّف التشغيلي (\`agentId\`):** \`${emp.agentId}\``);
+      lines.push(`- **المعرّف الداخلي (\`id\`):** \`${emp.id}\``);
+      lines.push(`- **الإدارة:** ${emp.departmentId} — ${dept.name} (${dept.locationLabel})`);
+      lines.push(`- **المدير المباشر (\`managerAgentId\`):** \`${emp.managerAgentId ?? 'لا يوجد'}\``);
       lines.push(`- **التصنيف:** ${emp.isManager ? 'قيادي / مدير' : 'أخصائي / تنفيذي'}`);
       lines.push(`- **النوع والزي الرسمي:** ${emp.gender === 'female' ? 'موظفة سعودية' : 'موظف سعودي'} — ${formatAttireLabel(emp.attire)}`);
       lines.push(`- **الصوت المخصص في Gemini Live:** \`${voice}\``);

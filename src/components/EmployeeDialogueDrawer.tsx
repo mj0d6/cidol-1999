@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ChevronDown,
+  ChevronUp,
   Loader2,
   Mic,
   MicOff,
   Monitor,
   PhoneOff,
   Send,
+  UserCheck,
   Volume2,
   X,
 } from 'lucide-react';
-import { getDepartmentById, type EmployeeSpec } from '../data/organization';
+import { EMPLOYEES, getDepartmentById, type EmployeeSpec } from '../data/organization';
 import { useEmployeeLiveVoice } from '../hooks/useEmployeeLiveVoice';
 import {
   getInitialMessages,
@@ -27,6 +30,7 @@ export function EmployeeDialogueDrawer({ employee, onClose }: EmployeeDialogueDr
   const [inputText, setInputText] = useState('');
   const [isSendingText, setIsSendingText] = useState(false);
   const [textError, setTextError] = useState<string | null>(null);
+  const [detailsExpanded, setDetailsExpanded] = useState(true);
 
   const scrollEndRef = useRef<HTMLDivElement | null>(null);
   const activeVoiceMsgIdRef = useRef<{ sender: 'visitor' | 'employee'; id: string } | null>(null);
@@ -106,6 +110,7 @@ export function EmployeeDialogueDrawer({ employee, onClose }: EmployeeDialogueDr
     setMessages(getInitialMessages(employee));
     setInputText('');
     setTextError(null);
+    setDetailsExpanded(true);
     activeVoiceMsgIdRef.current = null;
 
     // Automatically open direct two-way Saudi voice conversation when clicking any employee or manager
@@ -122,7 +127,10 @@ export function EmployeeDialogueDrawer({ employee, onClose }: EmployeeDialogueDr
 
   if (!employee) return null;
 
-  const dept = getDepartmentById(employee.departmentId);
+  const dept = getDepartmentById(employee.zoneId);
+  const manager = employee.managerAgentId
+    ? EMPLOYEES.find((e) => e.agentId === employee.managerAgentId) ?? null
+    : null;
   const prompts = getSuggestedPrompts(employee);
   const isFemale = employee.gender === 'female';
   const isLiveConnected = voiceStatus === 'listening' || voiceStatus === 'speaking';
@@ -214,12 +222,15 @@ export function EmployeeDialogueDrawer({ employee, onClose }: EmployeeDialogueDr
       {/* Header */}
       <div className="px-4 py-3 border-b border-stone-800 flex items-start justify-between gap-3">
         <div>
-          <div className="flex items-baseline gap-2">
+          <div className="flex items-baseline flex-wrap gap-2">
+            <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-stone-800 text-amber-300 border border-stone-700">
+              {employee.agentId}
+            </span>
             <h2 className="text-base font-bold text-stone-100">{employee.firstName}</h2>
             <span className="text-xs font-medium text-amber-400">{employee.title}</span>
           </div>
           <p className="text-xs text-stone-400 mt-0.5">
-            {dept.name} · {dept.locationLabel}
+            {employee.departmentId} · {dept.name} · {dept.locationLabel}
           </p>
         </div>
         <button
@@ -328,17 +339,67 @@ export function EmployeeDialogueDrawer({ employee, onClose }: EmployeeDialogueDr
         )}
       </div>
 
-      {/* Live Workstation Screen Summary */}
-      <div className="px-4 py-2 bg-stone-900/70 border-b border-stone-800">
-        <div className="flex items-center gap-1.5 text-xs font-medium text-stone-200">
-          <Monitor className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-          <span className="truncate">{employee.screenFocus}</span>
+      {/* Full Employee Details & Workstation Summary */}
+      <div className="px-4 py-2 bg-stone-900/75 border-b border-stone-800 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-xs font-medium text-stone-200 min-w-0">
+            <Monitor className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span className="truncate">{employee.screenFocus}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setDetailsExpanded((v) => !v)}
+            aria-expanded={detailsExpanded}
+            className="text-[11px] font-medium text-amber-300 hover:text-amber-200 flex items-center gap-1 shrink-0 cursor-pointer"
+          >
+            <span>{detailsExpanded ? 'إخفاء التفاصيل' : 'كل التفاصيل'}</span>
+            {detailsExpanded ? (
+              <ChevronUp className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronDown className="w-3.5 h-3.5" />
+            )}
+          </button>
         </div>
-        <div className="mt-0.5 flex items-center gap-2 text-[11px] text-stone-400 tabular-nums">
+
+        <div className="flex items-center gap-2 text-[11px] text-stone-400 tabular-nums">
           <span>{employee.screenMetrics[0]}</span>
           <span aria-hidden="true">·</span>
           <span>{employee.screenMetrics[1]}</span>
         </div>
+
+        {detailsExpanded && (
+          <div
+            className="pt-2 border-t border-stone-800/80 space-y-2 text-[11px] max-h-40 overflow-y-auto custom-scroll"
+            data-testid="employee-full-details"
+          >
+            <div className="grid grid-cols-2 gap-1.5 text-stone-300">
+              <div className="rounded-lg bg-stone-950/60 border border-stone-800/90 px-2.5 py-1.5">
+                <span className="text-stone-500 block text-[10px]">الاسم والمعرّف</span>
+                <span className="font-semibold text-stone-100">
+                  {employee.firstName} ({employee.agentId})
+                </span>
+              </div>
+              <div className="rounded-lg bg-stone-950/60 border border-stone-800/90 px-2.5 py-1.5">
+                <span className="text-stone-500 block text-[10px]">المرجع الإداري</span>
+                <span className="font-semibold text-stone-100 flex items-center gap-1 truncate">
+                  <UserCheck className="w-3 h-3 text-amber-400 shrink-0" />
+                  <span className="truncate">
+                    {manager ? `${manager.firstName} (${manager.agentId})` : 'القيادة العليا'}
+                  </span>
+                </span>
+              </div>
+            </div>
+
+            <div className="rounded-lg bg-stone-950/60 border border-stone-800/90 px-2.5 py-1.5">
+              <span className="text-stone-500 block text-[10px] mb-1">المهام والمسؤوليات</span>
+              <ul className="space-y-1 text-stone-200 list-disc list-inside leading-relaxed">
+                {employee.responsibilities.map((item, i) => (
+                  <li key={i}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Messages Feed (Voice Transcripts & Text) */}
