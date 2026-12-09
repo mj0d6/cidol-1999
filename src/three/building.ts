@@ -640,11 +640,11 @@ export function buildArchitecturalBuilding(
     aoMap: useSecondary ? textures.marbleAo : undefined,
     aoMapIntensity: 0.45,
     color: 0xe6dac9,
-    roughness: 0.14,
-    metalness: 0.03,
-    clearcoat: 1.0,
-    clearcoatRoughness: 0.035,
-    reflectivity: 0.96,
+    roughness: 0.32,
+    metalness: 0.0,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.15,
+    reflectivity: 0.5,
     envMapIntensity: quality.useReflector ? 0.92 : 1.08,
     transparent: quality.useReflector,
     opacity: quality.useReflector ? (isSoftwareGl ? 0.78 : 0.74) : 1.0,
@@ -818,7 +818,7 @@ export function buildArchitecturalBuilding(
         side: THREE.DoubleSide,
       });
 
-  const potMat = new THREE.MeshStandardMaterial({ color: 0xf0ede6, roughness: 0.24, metalness: 0.04 });
+  const potMat = new THREE.MeshStandardMaterial({ color: 0xf0ede6, roughness: 0.68, metalness: 0.04 });
   const soilMat = new THREE.MeshStandardMaterial({ color: 0x241c15, roughness: 0.94 });
   const palmBarkMat = new THREE.MeshStandardMaterial({
     map: textures.barkColor,
