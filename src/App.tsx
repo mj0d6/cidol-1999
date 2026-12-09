@@ -291,7 +291,7 @@ export default function App() {
 
   return (
     <main
-      className="relative w-full h-[100dvh] overflow-hidden bg-stone-950 text-stone-900"
+      className="relative w-full h-full overflow-hidden bg-stone-950 text-stone-900"
       data-zone={activeZoneId}
       data-mode={viewMode}
     >
@@ -338,7 +338,7 @@ export default function App() {
           <button
             type="button"
             onClick={() => handleSelectEmployee(nearbyEmployee)}
-            className="px-4 py-2 rounded-xl bg-white/25 backdrop-blur-sm border border-white/60 text-white shadow-xl hover:bg-white/35 hover:border-white/90 transition-colors cursor-pointer flex items-center gap-2 text-xs whitespace-nowrap"
+            className="px-4 py-2 rounded-xl bg-white/30 border border-white/65 text-white shadow-xl hover:bg-white/40 hover:border-white/90 transition-colors cursor-pointer flex items-center gap-2 text-xs whitespace-nowrap"
           >
             <MessageSquare className="w-4 h-4 text-white drop-shadow-sm" />
             <span className="font-semibold text-white [text-shadow:0_1px_4px_rgba(0,0,0,0.65)]">

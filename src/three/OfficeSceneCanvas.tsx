@@ -499,7 +499,7 @@ export function OfficeSceneCanvas({
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className =
-          'absolute top-0 left-0 px-3 py-1 rounded-lg bg-white/25 backdrop-blur-sm text-white border border-white/60 shadow-lg text-xs pointer-events-auto cursor-pointer transition-all duration-150 hover:bg-white/35 hover:border-white/90 whitespace-nowrap';
+          'absolute top-0 left-0 px-3 py-1 rounded-lg bg-white/30 text-white border border-white/65 shadow-lg text-xs pointer-events-auto cursor-pointer transition-opacity duration-150 hover:bg-white/40 hover:border-white/90 whitespace-nowrap';
         btn.style.display = 'none';
         btn.style.transform = 'translate(-50%, -100%)';
         btn.setAttribute('aria-label', `عرض تفاصيل ${actor.employee.title}`);
