@@ -353,7 +353,7 @@ export function OfficeSceneCanvas({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !quality.isSoftwareGl && quality.tier === 'high',
+        antialias: !quality.isSoftwareGl,
         powerPreference: 'high-performance',
       });
     } catch {
@@ -363,7 +363,7 @@ export function OfficeSceneCanvas({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.88;
+    renderer.toneMappingExposure = 1.0;
     renderer.setPixelRatio(quality.pixelRatio);
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = quality.useShadows;
@@ -397,10 +397,10 @@ export function OfficeSceneCanvas({
       envRig = createArchitecturalEnvironment(renderer, scene, quality);
 
       // Calibrated Photographic Architectural Contrast: Crisp Skylight Sun vs Warm Interior Tungsten Glow
-      const hemiLight = new THREE.HemisphereLight(0xe8f1fa, 0x63513e, 0.28);
+      const hemiLight = new THREE.HemisphereLight(0xe8f1fa, 0x63513e, 0.18);
       scene.add(hemiLight);
 
-      const sunLight = new THREE.DirectionalLight(0xfff2dc, 0.86);
+      const sunLight = new THREE.DirectionalLight(0xfff2dc, 1.65);
       sunLight.position.set(18, 34, 24);
       sunLight.castShadow = quality.useShadows;
       sunLight.shadow.mapSize.width = quality.shadowMapSize;
@@ -416,7 +416,7 @@ export function OfficeSceneCanvas({
       sunLight.shadow.normalBias = 0.015;
       scene.add(sunLight);
 
-      const rimLight = new THREE.DirectionalLight(0xc6def7, 0.26);
+      const rimLight = new THREE.DirectionalLight(0xc6def7, 0.16);
       rimLight.position.set(-22, 18, -24);
       scene.add(rimLight);
 
