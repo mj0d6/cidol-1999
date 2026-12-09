@@ -65,13 +65,13 @@ export function detectQualityProfile(isSoftwareGl: boolean): QualityProfile {
     return {
       tier: 'balanced',
       isSoftwareGl: false,
-      pixelRatio: Math.min(window.devicePixelRatio || 1, 1.65),
-      shadowMapSize: 1536,
+      pixelRatio: Math.min(window.devicePixelRatio || 1, 1.75),
+      shadowMapSize: 2048,
       useShadows: true,
       useTransmission: false,
       useRectAreaLights: false,
       useReflector: false,
-      useSecondaryMaps: false,
+      useSecondaryMaps: true,
       maxPointLights: 6,
       reflectorResolution: 384,
       textureDetailScale: 1,
@@ -85,7 +85,7 @@ export function detectQualityProfile(isSoftwareGl: boolean): QualityProfile {
     tier: 'high',
     isSoftwareGl: false,
     pixelRatio: Math.min(window.devicePixelRatio || 1, 1.75),
-    shadowMapSize: 1536,
+    shadowMapSize: 2048,
     useShadows: true,
     useTransmission: false,
     useRectAreaLights: false,
@@ -197,7 +197,7 @@ export function createArchitecturalEnvironment(
   const envTarget = pmrem.fromScene(envScene, quality.tier === 'software' ? 0.06 : 0.032);
   const envMap = envTarget.texture;
   scene.environment = envMap;
-  scene.environmentIntensity = quality.tier === 'software' ? 0.45 : 0.52;
+  scene.environmentIntensity = quality.tier === 'software' ? 0.45 : 0.72;
 
   const sh = new THREE.SphericalHarmonics3();
   applyAnalyticalArchitecturalSh(sh);
