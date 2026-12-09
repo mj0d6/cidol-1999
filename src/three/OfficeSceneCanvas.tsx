@@ -333,19 +333,9 @@ export function OfficeSceneCanvas({
     setRenderError(null);
     setContextLostNotice(false);
 
-    const isSoftwareGl = (() => {
-      try {
-        const gl = document.createElement('canvas').getContext('webgl2');
-        if (!gl) return true;
-        const ext = gl.getExtension('WEBGL_debug_renderer_info');
-        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER;
-        const gpu = String(gl.getParameter(param));
-        gl.getExtension('WEBGL_lose_context')?.loseContext();
-        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
-      } catch {
-        return true;
-      }
-    })();
+    // Avoid creating and forcibly losing a second WebGL context before the main
+    // renderer: iOS Safari has a strict per-page GPU context/memory budget.
+    const isSoftwareGl = /HeadlessChrome|SwiftShader/i.test(navigator.userAgent);
 
     const quality = detectQualityProfile(isSoftwareGl);
     const width = container.clientWidth || window.innerWidth;
@@ -354,8 +344,8 @@ export function OfficeSceneCanvas({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !quality.isSoftwareGl,
-        powerPreference: 'high-performance',
+        antialias: quality.tier === 'high',
+        powerPreference: quality.tier === 'high' ? 'high-performance' : 'default',
       });
     } catch {
       setRenderError('تعذّر تشغيل محرك العرض ثلاثي الأبعاد على هذا المتصفح.');
@@ -467,11 +457,13 @@ export function OfficeSceneCanvas({
       actorsRef.current = employeesRig.actors;
       // Upgrade procedural chairs and palms to free CC0 GLBs as they load.
       // Non-blocking; existing models remain visible if offline or CDN fails.
-      cleanupFreeModels = enhanceSceneWithFreeModels(scene, quality.tier === 'high');
-      if (!quality.isSoftwareGl) {
+      // Avoid loading dozens of GLB clones and shader precompilation on iOS.
+      if (quality.tier === 'high') {
+        cleanupFreeModels = enhanceSceneWithFreeModels(scene, true);
         renderer.compile(scene, camera);
       }
-    } catch {
+    } catch (error) {
+      console.error('Office 3D scene initialization failed', error);
       if (renderer.domElement.parentNode === container) {
         container.removeChild(renderer.domElement);
       }
