@@ -363,7 +363,7 @@ export function OfficeSceneCanvas({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.0;
+    renderer.toneMappingExposure = 0.94;
     renderer.setPixelRatio(quality.pixelRatio);
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = quality.useShadows;
@@ -375,7 +375,7 @@ export function OfficeSceneCanvas({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xc5d6e6);
-    scene.fog = null;
+    scene.fog = null; // Indoor and outdoor sightlines remain clear for navigation.
 
     const camera = new THREE.PerspectiveCamera(
       computeResponsiveFov(width, height, quality.fovDesktop, quality.fovMaxMobile),
@@ -413,7 +413,9 @@ export function OfficeSceneCanvas({
       sunLight.shadow.camera.top = d;
       sunLight.shadow.camera.bottom = -d;
       sunLight.shadow.bias = -0.00035;
-      sunLight.shadow.normalBias = 0.015;
+      sunLight.shadow.normalBias = 0.018;
+      sunLight.shadow.blurSamples = 8;
+      sunLight.shadow.radius = 1.6;
       scene.add(sunLight);
 
       const rimLight = new THREE.DirectionalLight(0xc6def7, 0.16);
