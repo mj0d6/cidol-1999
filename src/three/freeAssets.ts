@@ -18,6 +18,10 @@ const FREE_MODELS = [
     role: 'potted-houseplant',
     url: 'https://tevy.dev/models/potted-houseplant/v1/lod0.glb',
   },
+  {
+    role: 'garden-tree',
+    url: 'https://tevy.dev/models/olive-tree/v1/lod0.glb',
+  },
 ] as const;
 
 interface SwapTarget extends THREE.Object3D {
