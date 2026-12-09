@@ -414,6 +414,8 @@ function buildSculptedChair(
   castDetailShadows: boolean
 ): THREE.Group {
   const chair = new THREE.Group();
+  chair.userData.freeAssetRole = 'office-chair';
+  chair.userData.freeAssetHeight = isExecutive ? 1.28 : 1.06;
 
   const hub = new THREE.Mesh(pool.chairHubGeo, chromeMat);
   hub.position.y = 0.055;
@@ -824,7 +826,7 @@ export function buildEmployeesAndDesks(
     color: 0xf0ece5,
     normalMap: textures.marbleWallNormal,
     normalScale: new THREE.Vector2(0.14, 0.14),
-    roughness: 0.34,
+    roughness: 0.65,
   });
   const marbleFrontMat = new THREE.MeshStandardMaterial({
     map: textures.marbleWall,
@@ -848,7 +850,7 @@ export function buildEmployeesAndDesks(
   const warmLedMat = new THREE.MeshStandardMaterial({
     color: 0xfff5db,
     emissive: 0xffc46b,
-    emissiveIntensity: 2.3,
+    emissiveIntensity: 0.9,
     roughness: 0.16,
   });
   const leatherMat = new THREE.MeshStandardMaterial({

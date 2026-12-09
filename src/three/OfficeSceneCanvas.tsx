@@ -16,6 +16,7 @@ import { buildArchitecturalBuilding } from './building';
 import { buildEmployeesAndDesks, type EmployeeActor } from './employees';
 import { createArchitecturalEnvironment, detectQualityProfile } from './environment';
 import { createTextureLibrary } from './textures';
+import { enhanceSceneWithFreeModels } from './freeAssets';
 
 export type ViewMode = 'walk' | 'drone' | 'isometric';
 
@@ -353,7 +354,7 @@ export function OfficeSceneCanvas({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !quality.isSoftwareGl && quality.tier === 'high',
+        antialias: !quality.isSoftwareGl,
         powerPreference: 'high-performance',
       });
     } catch {
@@ -363,7 +364,7 @@ export function OfficeSceneCanvas({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.88;
+    renderer.toneMappingExposure = 0.94;
     renderer.setPixelRatio(quality.pixelRatio);
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = quality.useShadows;
@@ -375,7 +376,7 @@ export function OfficeSceneCanvas({
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xc5d6e6);
-    scene.fog = null;
+    scene.fog = null; // Indoor and outdoor sightlines remain clear for navigation.
 
     const camera = new THREE.PerspectiveCamera(
       computeResponsiveFov(width, height, quality.fovDesktop, quality.fovMaxMobile),
@@ -391,16 +392,17 @@ export function OfficeSceneCanvas({
     let textures: ReturnType<typeof createTextureLibrary>;
     let building: ReturnType<typeof buildArchitecturalBuilding>;
     let employeesRig: ReturnType<typeof buildEmployeesAndDesks>;
+    let cleanupFreeModels: (() => void) | undefined;
 
     try {
       // Sunlit Architectural HDRI PMREM + Spherical-Harmonic LightProbe Indirect Bounce Lighting
       envRig = createArchitecturalEnvironment(renderer, scene, quality);
 
       // Calibrated Photographic Architectural Contrast: Crisp Skylight Sun vs Warm Interior Tungsten Glow
-      const hemiLight = new THREE.HemisphereLight(0xe8f1fa, 0x63513e, 0.28);
+      const hemiLight = new THREE.HemisphereLight(0xe8f1fa, 0x63513e, 0.18);
       scene.add(hemiLight);
 
-      const sunLight = new THREE.DirectionalLight(0xfff2dc, 0.86);
+      const sunLight = new THREE.DirectionalLight(0xfff2dc, 1.65);
       sunLight.position.set(18, 34, 24);
       sunLight.castShadow = quality.useShadows;
       sunLight.shadow.mapSize.width = quality.shadowMapSize;
@@ -413,10 +415,12 @@ export function OfficeSceneCanvas({
       sunLight.shadow.camera.top = d;
       sunLight.shadow.camera.bottom = -d;
       sunLight.shadow.bias = -0.00035;
-      sunLight.shadow.normalBias = 0.015;
+      sunLight.shadow.normalBias = 0.018;
+      sunLight.shadow.blurSamples = 8;
+      sunLight.shadow.radius = 1.6;
       scene.add(sunLight);
 
-      const rimLight = new THREE.DirectionalLight(0xc6def7, 0.26);
+      const rimLight = new THREE.DirectionalLight(0xc6def7, 0.16);
       rimLight.position.set(-22, 18, -24);
       scene.add(rimLight);
 
@@ -461,6 +465,9 @@ export function OfficeSceneCanvas({
       employeesRig = buildEmployeesAndDesks(textures, quality);
       scene.add(employeesRig.root);
       actorsRef.current = employeesRig.actors;
+      // Upgrade procedural chairs and palms to free CC0 GLBs as they load.
+      // Non-blocking; existing models remain visible if offline or CDN fails.
+      cleanupFreeModels = enhanceSceneWithFreeModels(scene, quality.tier === 'high');
       if (!quality.isSoftwareGl) {
         renderer.compile(scene, camera);
       }
@@ -1144,6 +1151,7 @@ export function OfficeSceneCanvas({
       domEl.removeEventListener('webglcontextlost', onContextLost);
       domEl.removeEventListener('webglcontextrestored', onContextRestored);
       window.removeEventListener('resize', onResize);
+      cleanupFreeModels?.();
       employeesRig.dispose();
       building.dispose();
       envRig.dispose();
