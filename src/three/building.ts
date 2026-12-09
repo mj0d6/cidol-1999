@@ -99,6 +99,8 @@ function createBotanicalPalm(
   castPropShadows = false
 ): THREE.Group {
   const plant = new THREE.Group();
+  plant.userData.freeAssetRole = 'potted-houseplant';
+  plant.userData.freeAssetHeight = height;
   const potH = height * 0.35;
   const topR = height * 0.132;
   const stemH = height * 0.16;
