@@ -557,6 +557,8 @@ function createExteriorGardenTree(
   castPropShadows = false
 ): THREE.Group {
   const tree = new THREE.Group();
+  tree.userData.freeAssetRole = 'garden-tree';
+  tree.userData.freeAssetHeight = height;
   const trunkH = height * 0.48;
   const { trunkGeo, branchGeo, cardGeo } = getTreeGeos(height, treeCache, disposables);
 
