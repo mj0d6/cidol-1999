@@ -414,6 +414,8 @@ function buildSculptedChair(
   castDetailShadows: boolean
 ): THREE.Group {
   const chair = new THREE.Group();
+  chair.userData.freeAssetRole = 'office-chair';
+  chair.userData.freeAssetHeight = isExecutive ? 1.28 : 1.06;
 
   const hub = new THREE.Mesh(pool.chairHubGeo, chromeMat);
   hub.position.y = 0.055;
