@@ -611,43 +611,45 @@ export function buildArchitecturalBuilding(
   const marbleFloorMat = new THREE.MeshPhysicalMaterial({
     map: textures.marbleFloor,
     normalMap: textures.marbleNormal,
-    normalScale: new THREE.Vector2(0.28, 0.28),
+    normalScale: new THREE.Vector2(0.14, 0.14),
     roughnessMap: textures.marbleRoughness,
     aoMap: useSecondary ? textures.marbleAo : undefined,
-    aoMapIntensity: 0.45,
-    color: 0xe6dac9,
-    roughness: 0.56,
+    aoMapIntensity: 0.32,
+    color: 0xffffff,
+    roughness: 0.48,
     metalness: 0.0,
-    clearcoat: 0.08,
-    clearcoatRoughness: 0.55,
-    reflectivity: 0.34,
-    envMapIntensity: quality.useReflector ? 0.92 : 1.08,
+    clearcoat: 0.16,
+    clearcoatRoughness: 0.3,
+    reflectivity: 0.40,
+    envMapIntensity: quality.useReflector ? 1.0 : 0.85,
     transparent: quality.useReflector,
-    opacity: quality.useReflector ? (isSoftwareGl ? 0.78 : 0.74) : 1.0,
+    // The previous 74%-opaque slab exposed too much of the perfect mirror beneath it,
+    // which read as a game floor rather than polished architectural stone.
+    opacity: quality.useReflector ? 0.93 : 1.0,
   });
 
   const marbleWallMat = new THREE.MeshStandardMaterial({
     map: textures.marbleWall,
     normalMap: textures.marbleWallNormal,
-    normalScale: new THREE.Vector2(0.35, 0.35),
+    normalScale: new THREE.Vector2(0.18, 0.18),
     roughnessMap: textures.marbleWallRoughness,
     aoMap: useSecondary ? textures.marbleWallAo : undefined,
-    aoMapIntensity: 0.45,
-    color: 0xece3d7,
-    roughness: 0.28,
-    metalness: 0.03,
+    aoMapIntensity: 0.3,
+    color: 0xffffff,
+    roughness: 0.70,
+    metalness: 0.0,
   });
 
   const marbleBackWallVrayMat = new THREE.MeshStandardMaterial({
     map: textures.marbleBackWallVray,
     normalMap: textures.marbleWallNormal,
-    normalScale: new THREE.Vector2(0.32, 0.32),
+    normalScale: new THREE.Vector2(0.16, 0.16),
     roughnessMap: textures.marbleWallRoughness,
     aoMap: useSecondary ? textures.marbleWallAo : undefined,
-    aoMapIntensity: 0.35,
+    aoMapIntensity: 0.28,
     color: 0xffffff,
-    roughness: 0.32,
-    metalness: 0.02,
+    roughness: 0.62,
+    metalness: 0.0,
   });
 
   const woodWalnutMat = new THREE.MeshStandardMaterial({
@@ -657,9 +659,9 @@ export function buildArchitecturalBuilding(
     roughnessMap: textures.woodRoughness,
     aoMap: useSecondary ? textures.woodAo : undefined,
     aoMapIntensity: 0.5,
-    color: 0xf2dfc9,
-    roughness: 0.44,
-    metalness: 0.04,
+    color: 0xffffff,
+    roughness: 0.59,
+    metalness: 0.0,
   });
 
   const woodSlatMat = new THREE.MeshStandardMaterial({
@@ -669,9 +671,9 @@ export function buildArchitecturalBuilding(
     roughnessMap: textures.woodFlutedRoughness,
     aoMap: useSecondary ? textures.woodFlutedAo : undefined,
     aoMapIntensity: 0.55,
-    color: 0xe8d0b6,
-    roughness: 0.42,
-    metalness: 0.05,
+    color: 0xffffff,
+    roughness: 0.56,
+    metalness: 0.0,
   });
 
   const woodBackingMat = new THREE.MeshStandardMaterial({
@@ -742,57 +744,69 @@ export function buildArchitecturalBuilding(
   // Architectural Low-Iron Tempered Glass (True PBR Refraction on Desktop GPU, Fast Specular on Balanced/Software)
   const pavilionGlassMat = quality.useTransmission
     ? new THREE.MeshPhysicalMaterial({
-        color: 0xedf6fc,
-        roughness: 0.035,
-        metalness: 0.02,
-        transmission: 0.88,
-        ior: 1.52,
-        thickness: 0.06,
-        attenuationDistance: 4.5,
-        attenuationColor: new THREE.Color(0xe6f3fa),
-        reflectivity: 0.9,
-        envMapIntensity: 0.75,
+        color: 0xf7fbff,
+        roughness: 0.055,
+        metalness: 0.0,
+        transmission: 0.96,
+        ior: 1.47,
+        thickness: 0.024,
+        attenuationDistance: 12,
+        attenuationColor: new THREE.Color(0xf7fbff),
+        envMapIntensity: 1.05,
         transparent: false,
         side: THREE.DoubleSide,
       })
     : new THREE.MeshPhysicalMaterial({
-        color: 0xd8eaf6,
-        roughness: 0.02,
-        metalness: 0.04,
-        clearcoat: 0.45,
-        clearcoatRoughness: 0.03,
-        envMapIntensity: 0.35,
+        color: 0xf1f8fc,
+        roughness: 0.075,
+        metalness: 0.0,
+        clearcoat: 0.65,
+        clearcoatRoughness: 0.07,
+        envMapIntensity: 1.1,
         transparent: true,
-        opacity: isSoftwareGl ? 0.07 : 0.055,
+        opacity: isSoftwareGl ? 0.15 : 0.18,
         depthWrite: false,
         side: THREE.DoubleSide,
       });
 
   const curtainGlassMat = quality.useTransmission
     ? new THREE.MeshPhysicalMaterial({
-        color: 0xe5f1fa,
-        roughness: 0.04,
-        metalness: 0.04,
-        transmission: 0.85,
-        ior: 1.52,
-        thickness: 0.08,
-        attenuationDistance: 6.0,
-        attenuationColor: new THREE.Color(0xddecf8),
-        reflectivity: 0.92,
-        envMapIntensity: 0.8,
+        color: 0xf8fcff,
+        roughness: 0.06,
+        metalness: 0.0,
+        transmission: 0.95,
+        ior: 1.47,
+        thickness: 0.03,
+        attenuationDistance: 14,
+        attenuationColor: new THREE.Color(0xf6fbff),
+        envMapIntensity: 1.08,
         transparent: false,
         side: THREE.DoubleSide,
       })
     : new THREE.MeshPhysicalMaterial({
-        color: 0xd0e4f2,
-        roughness: 0.04,
-        metalness: 0.06,
-        envMapIntensity: 0.4,
+        color: 0xf2f9fd,
+        roughness: 0.085,
+        metalness: 0.0,
+        clearcoat: 0.55,
+        clearcoatRoughness: 0.07,
+        envMapIntensity: 1.1,
         transparent: true,
-        opacity: isSoftwareGl ? 0.095 : 0.075,
+        opacity: isSoftwareGl ? 0.18 : 0.21,
         depthWrite: false,
         side: THREE.DoubleSide,
       });
+
+  // Soft reflected architectural highlights help clear glazing read as glass on
+  // balanced/mobile hardware without making every pane opaque or mirror-like.
+  const glassReflectionMat = new THREE.MeshBasicMaterial({
+    map: textures.glassSheen,
+    transparent: true,
+    opacity: quality.useTransmission ? 0.18 : 0.32,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    side: THREE.DoubleSide,
+  });
 
   const potMat = new THREE.MeshStandardMaterial({ color: 0xf0ede6, roughness: 0.68, metalness: 0.04 });
   const soilMat = new THREE.MeshStandardMaterial({ color: 0x241c15, roughness: 0.94 });
@@ -876,7 +890,7 @@ export function buildArchitecturalBuilding(
       clipBias: 0.003,
       textureWidth: quality.reflectorResolution,
       textureHeight: quality.reflectorResolution,
-      color: 0xcabaa3,
+      color: 0xe5dfd6,
     });
     mirror.rotation.x = -Math.PI / 2;
     mirror.position.set(0, -0.004, 1.5);
@@ -894,7 +908,7 @@ export function buildArchitecturalBuilding(
   const streakMat = new THREE.MeshBasicMaterial({
     map: textures.floorLightStreak,
     transparent: true,
-    opacity: 0.06,
+    opacity: 0.025,
     blending: THREE.AdditiveBlending,
     depthWrite: false,
   });
@@ -1846,6 +1860,17 @@ export function buildArchitecturalBuilding(
       glass.position.y = seg.height / 2;
       glass.renderOrder = 2;
       wallGroup.add(glass);
+
+      // Reflections stay on the glazing surface, not on doors, signs or room
+      // hit areas. These do not affect collision or existing architecture.
+      const glassHighlight = new THREE.Mesh(
+        new THREE.PlaneGeometry(length - 0.035, seg.height - 0.1),
+        glassReflectionMat
+      );
+      glassHighlight.rotation.y = Math.PI / 2;
+      glassHighlight.position.set(0.017, seg.height / 2, 0);
+      glassHighlight.renderOrder = 3;
+      wallGroup.add(glassHighlight);
 
       const bottomRail = new THREE.Mesh(
         new THREE.BoxGeometry(isCurtain ? 0.12 : 0.038, 0.032, length),
