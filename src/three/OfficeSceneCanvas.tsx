@@ -458,7 +458,7 @@ export function OfficeSceneCanvas({
       // Stream real CC0 assets on desktop and mobile, using lower-detail GLBs on phones.
       // The existing geometry remains if a model is unavailable or WebGL memory is limited.
       if (!quality.isSoftwareGl) {
-        cleanupFreeModels = enhanceSceneWithFreeModels(scene, quality.useShadows, quality.tier);
+        cleanupFreeModels = enhanceSceneWithFreeModels(scene, quality.useShadows, quality.tier, renderer);
       }
       if (quality.tier === 'high') renderer.compile(scene, camera);
     } catch (error) {
