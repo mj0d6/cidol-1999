@@ -12,6 +12,10 @@ import type { QualityTier } from './environment';
  * https://mint.gg/free-3d-models (both CC0 1.0).
  */
 const FREE_MODELS = [
+  // Locally generated GLB meshes from the supplied three-species plant reference.
+  { role: 'reference-monstera', url: '/models/monstera.glb', mobile: '/models/monstera.glb' },
+  { role: 'reference-areca', url: '/models/areca.glb', mobile: '/models/areca.glb' },
+  { role: 'reference-bird-of-paradise', url: '/models/bird-of-paradise.glb', mobile: '/models/bird-of-paradise.glb' },
   { role: 'office-chair', url: 'https://tevy.dev/models/office-chair/v1/lod0.glb', mobile: 'https://tevy.dev/models/office-chair/v1/lod1.glb' },
   { role: 'potted-houseplant', url: 'https://tevy.dev/models/potted-houseplant/v1/lod0.glb', mobile: 'https://tevy.dev/models/potted-houseplant/v1/lod1.glb' },
   { role: 'garden-tree', url: 'https://tevy.dev/models/olive-tree/v1/lod0.glb', mobile: 'https://tevy.dev/models/olive-tree/v1/lod1.glb' },
