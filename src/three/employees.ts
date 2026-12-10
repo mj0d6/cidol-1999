@@ -671,6 +671,8 @@ function buildStandingWalkerFigure(
 ): Omit<CorridorWalker, 'path' | 'cumLengths' | 'totalLength' | 'speed' | 'phaseOffset' | 'currentYaw'> {
   const walkerRoot = new THREE.Group();
   const bodyGroup = new THREE.Group();
+  bodyGroup.userData.freeAssetRole = spec.gender === 'female' ? 'corridor-woman' : 'corridor-man';
+  bodyGroup.userData.freeAssetHeight = spec.gender === 'female' ? 1.74 : 1.79;
   walkerRoot.add(bodyGroup);
 
   const shadowDisc = new THREE.Mesh(pool.walkerShadowGeo, contactShadowMat);
