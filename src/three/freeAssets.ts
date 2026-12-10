@@ -7,13 +7,16 @@ import type { QualityTier } from './environment';
  * Version-pinned, CC0 real-world models. Existing handcrafted geometry stays as
  * a resilient offline fallback. Only decorative meshes are swapped; interactive
  * desks, employee hit targets, labels and the building shell remain untouched.
- * Asset source and license: https://tevy.dev/docs (CC0 1.0).
+ * Asset sources and licenses: https://tevy.dev/docs and
+ * https://mint.gg/free-3d-models (both CC0 1.0).
  */
 const FREE_MODELS = [
   { role: 'office-chair', url: 'https://tevy.dev/models/office-chair/v1/lod0.glb', mobile: 'https://tevy.dev/models/office-chair/v1/lod1.glb' },
   { role: 'potted-houseplant', url: 'https://tevy.dev/models/potted-houseplant/v1/lod0.glb', mobile: 'https://tevy.dev/models/potted-houseplant/v1/lod1.glb' },
   { role: 'garden-tree', url: 'https://tevy.dev/models/olive-tree/v1/lod0.glb', mobile: 'https://tevy.dev/models/olive-tree/v1/lod1.glb' },
   { role: 'lounge-sofa', url: 'https://tevy.dev/models/sofa/v1/lod0.glb', mobile: 'https://tevy.dev/models/sofa/v1/lod1.glb' },
+  { role: 'corridor-man', url: 'https://cdn.mint.gg/owned-artifacts/cd3a456eccc450a97e212178685445c48858527a03cfedf7b5aeef6e11e2436b', mobile: 'https://cdn.mint.gg/owned-artifacts/cd3a456eccc450a97e212178685445c48858527a03cfedf7b5aeef6e11e2436b' },
+  { role: 'corridor-woman', url: 'https://cdn.mint.gg/owned-artifacts/5b55e5e388b7e5b755f656a861e523b893d274d20009e45700fb92cfe007f0d8', mobile: 'https://cdn.mint.gg/owned-artifacts/5b55e5e388b7e5b755f656a861e523b893d274d20009e45700fb92cfe007f0d8' },
 ] as const;
 
 interface SwapTarget extends THREE.Object3D {
@@ -109,7 +112,7 @@ export function enhanceSceneWithFreeModels(
           asset.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
           asset.traverse((node) => {
             if (!(node instanceof THREE.Mesh)) return;
-            node.castShadow = castShadows && (!mobile || source.role === 'office-chair');
+            node.castShadow = castShadows && (!mobile || source.role === 'office-chair' || source.role.startsWith('corridor-'));
             node.receiveShadow = castShadows && !mobile;
             node.frustumCulled = true;
           });
