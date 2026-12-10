@@ -134,6 +134,9 @@ function createBotanicalPalm(
       ? 'monstera'
       : (['monstera', 'areca', 'bird-of-paradise'] as const)[Math.abs(Math.round(phase * 3)) % 3];
   const { group, foliage } = createReferencePlant(kind, height, phase, castPropShadows, disposables);
+  // Swap in the matching GLB after the generated asset loads; keep the live mesh as fallback.
+  group.userData.freeAssetRole = 'reference-' + kind;
+  group.userData.freeAssetHeight = height;
   animatedFoliage.push({
     group: foliage,
     baseRotX: 0,
