@@ -125,7 +125,8 @@ function createBotanicalPalm(
   castPropShadows = false
 ): THREE.Group {
   const plant = new THREE.Group();
-  // Botanical geometry is local; no external model replaces it.
+  // Asset loader replaces the complete botanical model after a real scanned GLB loads.
+  plant.userData.freeAssetRole = 'potted-houseplant';
   plant.userData.freeAssetHeight = height;
   const potH = height * 0.35;
   const topR = height * 0.132;
@@ -575,7 +576,8 @@ function createExteriorGardenTree(
   castPropShadows = false
 ): THREE.Group {
   const tree = new THREE.Group();
-  // Botanical geometry is local; no external model replaces it.
+  // Replace the entire garden tree only once the photographic GLB is loaded.
+  tree.userData.freeAssetRole = 'garden-tree';
   tree.userData.freeAssetHeight = height;
   const trunkH = height * 0.48;
   void foliageMatA; void foliageMatB;
