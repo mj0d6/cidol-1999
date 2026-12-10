@@ -344,7 +344,7 @@ export function OfficeSceneCanvas({
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: quality.tier === 'high',
+        antialias: !quality.isSoftwareGl,
         powerPreference: quality.tier === 'high' ? 'high-performance' : 'default',
       });
     } catch {
@@ -455,13 +455,12 @@ export function OfficeSceneCanvas({
       employeesRig = buildEmployeesAndDesks(textures, quality);
       scene.add(employeesRig.root);
       actorsRef.current = employeesRig.actors;
-      // Upgrade procedural chairs and palms to free CC0 GLBs as they load.
-      // Non-blocking; existing models remain visible if offline or CDN fails.
-      // Avoid loading dozens of GLB clones and shader precompilation on iOS.
-      if (quality.tier === 'high') {
-        cleanupFreeModels = enhanceSceneWithFreeModels(scene, true);
-        renderer.compile(scene, camera);
+      // Stream real CC0 assets on desktop and mobile, using lower-detail GLBs on phones.
+      // The existing geometry remains if a model is unavailable or WebGL memory is limited.
+      if (!quality.isSoftwareGl) {
+        cleanupFreeModels = enhanceSceneWithFreeModels(scene, quality.useShadows, quality.tier);
       }
+      if (quality.tier === 'high') renderer.compile(scene, camera);
     } catch (error) {
       console.error('Office 3D scene initialization failed', error);
       if (renderer.domElement.parentNode === container) {
