@@ -197,11 +197,11 @@ export function createArchitecturalEnvironment(
   const envTarget = pmrem.fromScene(envScene, quality.tier === 'software' ? 0.06 : 0.032);
   const envMap = envTarget.texture;
   scene.environment = envMap;
-  scene.environmentIntensity = quality.tier === 'software' ? 0.45 : 0.72;
+  scene.environmentIntensity = quality.tier === 'software' ? 0.75 : 1.05;
 
   const sh = new THREE.SphericalHarmonics3();
   applyAnalyticalArchitecturalSh(sh);
-  const lightProbe = new THREE.LightProbe(sh, quality.tier === 'software' ? 0.34 : 0.42);
+  const lightProbe = new THREE.LightProbe(sh, quality.tier === 'software' ? 0.56 : 0.66);
   scene.add(lightProbe);
 
   let disposed = false;
