@@ -1015,6 +1015,7 @@ export function buildArchitecturalBuilding(
   rearGardenBed.position.set(0, 0.01, -26.8);
   rearGardenBed.receiveShadow = true;
   root.add(rearGardenBed);
+  // Keep hedgerow footprint unchanged; photo-scanned foliage is placed within its existing footprint.
   const rearHedge = new THREE.Mesh(new THREE.BoxGeometry(54, 1.35, 1.8), hedgeMat);
   rearHedge.position.set(0, 0.68, -23.6);
   rearHedge.castShadow = true;
@@ -1077,6 +1078,18 @@ export function buildArchitecturalBuilding(
     );
     rPalm.position.set(rx, 0, -19.8);
     root.add(rPalm);
+  }
+
+  // Photo-textured garden shrubs, loaded with the same CC0 GLB replacement pipeline.
+  // The underlying lawn, perimeter and walkway geometry are preserved.
+  for (const sx of [-1, 1]) {
+    for (let gz = -17; gz <= 17; gz += 8.5) {
+      const shrub = new THREE.Group();
+      shrub.userData.freeAssetRole = 'garden-shrub';
+      shrub.userData.freeAssetHeight = 1.15;
+      shrub.position.set(sx * 27.4, 0.12, gz);
+      root.add(shrub);
+    }
   }
 
   // Monumental Backlit Travertine Focal Niche Walls + Stepped LED Plinths at Rear End of Both Corridors
