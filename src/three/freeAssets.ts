@@ -15,6 +15,7 @@ const FREE_MODELS = [
   { role: 'office-chair', url: 'https://tevy.dev/models/office-chair/v1/lod0.glb', mobile: 'https://tevy.dev/models/office-chair/v1/lod1.glb' },
   { role: 'potted-houseplant', url: 'https://tevy.dev/models/potted-houseplant/v1/lod0.glb', mobile: 'https://tevy.dev/models/potted-houseplant/v1/lod1.glb' },
   { role: 'garden-tree', url: 'https://tevy.dev/models/olive-tree/v1/lod0.glb', mobile: 'https://tevy.dev/models/olive-tree/v1/lod1.glb' },
+  { role: 'garden-shrub', url: 'https://tevy.dev/models/hazel-shrub/v1/lod0.glb', mobile: 'https://tevy.dev/models/hazel-shrub/v1/lod1.glb' },
   { role: 'lounge-sofa', url: 'https://tevy.dev/models/sofa/v1/lod0.glb', mobile: 'https://tevy.dev/models/sofa/v1/lod1.glb' },
   { role: 'corridor-man', url: 'https://cdn.mint.gg/owned-artifacts/cd3a456eccc450a97e212178685445c48858527a03cfedf7b5aeef6e11e2436b', mobile: 'https://cdn.mint.gg/owned-artifacts/cd3a456eccc450a97e212178685445c48858527a03cfedf7b5aeef6e11e2436b' },
   { role: 'corridor-woman', url: 'https://cdn.mint.gg/owned-artifacts/5b55e5e388b7e5b755f656a861e523b893d274d20009e45700fb92cfe007f0d8', mobile: 'https://cdn.mint.gg/owned-artifacts/5b55e5e388b7e5b755f656a861e523b893d274d20009e45700fb92cfe007f0d8' },
@@ -124,6 +125,20 @@ export function enhanceSceneWithFreeModels(
             if (!(node instanceof THREE.Mesh)) return;
             node.castShadow = castShadows && (!mobile || source.role === 'office-chair' || source.role.startsWith('corridor-'));
             node.receiveShadow = castShadows && !mobile;
+            // Preserve the scanned, photo-textured leaf and bark materials as supplied.
+            // In particular, don't overwrite PBR colors with uniform artificial green.
+            if (source.role === 'garden-tree' || source.role === 'potted-houseplant' || source.role === 'garden-shrub') {
+              const materials = Array.isArray(node.material) ? node.material : [node.material];
+              for (const material of materials) {
+                if (material instanceof THREE.MeshStandardMaterial) {
+                  material.side = THREE.DoubleSide;
+                  material.metalness = 0;
+                  material.roughness = Math.max(0.78, material.roughness);
+                  if (material.map) material.map.colorSpace = THREE.SRGBColorSpace;
+                  material.needsUpdate = true;
+                }
+              }
+            }
             node.frustumCulled = true;
           });
 
