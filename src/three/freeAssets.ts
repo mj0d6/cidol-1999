@@ -125,17 +125,13 @@ export function enhanceSceneWithFreeModels(
             if (!(node instanceof THREE.Mesh)) return;
             node.castShadow = castShadows && (!mobile || source.role === 'office-chair' || source.role.startsWith('corridor-'));
             node.receiveShadow = castShadows && !mobile;
-            // Preserve the scanned, photo-textured leaf and bark materials as supplied.
-            // In particular, don't overwrite PBR colors with uniform artificial green.
+            // Real scanned/photo-textured leaf and bark materials retain their authored
+            // PBR appearance; only make leaf cards double-sided when necessary.
             if (source.role === 'garden-tree' || source.role === 'potted-houseplant' || source.role === 'garden-shrub') {
               const materials = Array.isArray(node.material) ? node.material : [node.material];
               for (const material of materials) {
                 if (material instanceof THREE.MeshStandardMaterial) {
-                  material.side = THREE.DoubleSide;
-                  material.metalness = 0;
-                  material.roughness = Math.max(0.78, material.roughness);
-                  if (material.map) material.map.colorSpace = THREE.SRGBColorSpace;
-                  material.needsUpdate = true;
+                  if (material.map && material.transparent) material.side = THREE.DoubleSide;
                 }
               }
             }
