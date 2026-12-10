@@ -6,3 +6,6 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Poly Haven CC0 assets fetched at build time
+public/assets/realism/

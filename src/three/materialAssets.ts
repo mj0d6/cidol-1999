@@ -91,6 +91,7 @@ export function enhanceArchitecturalMaterials(
         orm.colorSpace = THREE.NoColorSpace;
 
         for (const mat of set.matches) {
+          if (mat.userData.realismSurface) continue; // already upgraded by realism/pbrSurfaces
           if (!originals.has(mat)) {
             originals.set(mat, {
               map: mat.map,

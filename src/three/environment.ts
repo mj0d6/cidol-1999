@@ -21,6 +21,15 @@ export interface QualityProfile {
   lodAccessoryDist: number;
 }
 
+export interface ArchitecturalEnvironmentOptions {
+  /** Real HDRI (equirectangular, linear HDR). The rig takes ownership and disposes it. */
+  skyTexture?: THREE.Texture;
+  /** Rotation (radians) applied to the sky so the HDRI sun lines up with the scene's sun light. */
+  skyRotationY?: number;
+  environmentIntensity?: number;
+  backgroundBlurriness?: number;
+}
+
 export interface ArchitecturalEnvironmentRig {
   lightProbe: THREE.LightProbe;
   envMap: THREE.Texture;
@@ -147,23 +156,34 @@ function applyAnalyticalArchitecturalSh(sh: THREE.SphericalHarmonics3) {
 export function createArchitecturalEnvironment(
   renderer: THREE.WebGLRenderer,
   scene: THREE.Scene,
-  quality: QualityProfile
+  quality: QualityProfile,
+  options?: ArchitecturalEnvironmentOptions
 ): ArchitecturalEnvironmentRig {
   const envScene = new THREE.Scene();
   const tempGeos: THREE.BufferGeometry[] = [];
   const tempMats: THREE.Material[] = [];
+  const hdrSky = options?.skyTexture ?? null;
+  const previousBackground = scene.background;
 
-  const skyCanvas = buildSunlitHdriSkyCanvas(quality.textureDetailScale);
-  const skyTex = new THREE.CanvasTexture(skyCanvas);
-  skyTex.mapping = THREE.EquirectangularReflectionMapping;
-  skyTex.colorSpace = THREE.SRGBColorSpace;
-  skyTex.needsUpdate = true;
+  let skyTex: THREE.CanvasTexture | null = null;
+  if (hdrSky) {
+    // Real HDRI: used both as the visible backdrop and as the reflected sky inside the PMREM.
+    hdrSky.mapping = THREE.EquirectangularReflectionMapping;
+    envScene.background = hdrSky;
+    envScene.backgroundRotation.y = options?.skyRotationY ?? 0;
+  } else {
+    const skyCanvas = buildSunlitHdriSkyCanvas(quality.textureDetailScale);
+    skyTex = new THREE.CanvasTexture(skyCanvas);
+    skyTex.mapping = THREE.EquirectangularReflectionMapping;
+    skyTex.colorSpace = THREE.SRGBColorSpace;
+    skyTex.needsUpdate = true;
 
-  const skySphereGeo = new THREE.SphereGeometry(40, 24, 16);
-  const skySphereMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide });
-  tempGeos.push(skySphereGeo);
-  tempMats.push(skySphereMat);
-  envScene.add(new THREE.Mesh(skySphereGeo, skySphereMat));
+    const skySphereGeo = new THREE.SphereGeometry(40, 24, 16);
+    const skySphereMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide });
+    tempGeos.push(skySphereGeo);
+    tempMats.push(skySphereMat);
+    envScene.add(new THREE.Mesh(skySphereGeo, skySphereMat));
+  }
 
   // Architectural skylight grid ribs & warm interior ceiling coffers for authentic specular reflections on glass & marble
   const trussReflectMat = new THREE.MeshBasicMaterial({ color: 0x262c35 });
@@ -199,7 +219,14 @@ export function createArchitecturalEnvironment(
   const envTarget = pmrem.fromScene(envScene, quality.tier === 'software' ? 0.06 : 0.032);
   const envMap = envTarget.texture;
   scene.environment = envMap;
-  scene.environmentIntensity = quality.tier === 'software' ? 0.75 : 1.05;
+  scene.environmentIntensity =
+    options?.environmentIntensity ?? (quality.tier === 'software' ? 0.75 : 1.05);
+  if (hdrSky) {
+    scene.background = hdrSky;
+    scene.backgroundRotation.y = options?.skyRotationY ?? 0;
+    scene.backgroundBlurriness = options?.backgroundBlurriness ?? 0.012;
+    scene.backgroundIntensity = 1;
+  }
 
   const sh = new THREE.SphericalHarmonics3();
   applyAnalyticalArchitecturalSh(sh);
@@ -245,7 +272,7 @@ export function createArchitecturalEnvironment(
 
   // Dispose temporary staging resources immediately
   pmrem.dispose();
-  skyTex.dispose();
+  skyTex?.dispose();
   for (const g of tempGeos) g.dispose();
   for (const m of tempMats) m.dispose();
 
@@ -258,6 +285,14 @@ export function createArchitecturalEnvironment(
       scene.remove(lightProbe);
       if (scene.environment === envMap) {
         scene.environment = null;
+      }
+      if (hdrSky) {
+        if (scene.background === hdrSky) {
+          scene.background = previousBackground;
+          scene.backgroundBlurriness = 0;
+          scene.backgroundRotation.y = 0;
+        }
+        hdrSky.dispose();
       }
       envTarget.dispose();
     },

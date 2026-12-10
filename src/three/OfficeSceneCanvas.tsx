@@ -17,6 +17,10 @@ import { buildEmployeesAndDesks, type EmployeeActor } from './employees';
 import { createArchitecturalEnvironment, detectQualityProfile } from './environment';
 import { createTextureLibrary } from './textures';
 import { enhanceSceneWithFreeModels } from './freeAssets';
+import { createRealHdriEnvironment } from './realism/hdri';
+import { enhancePhotographicSurfaces } from './realism/pbrSurfaces';
+import { tuneArchitecturalGlass } from './realism/glass';
+import { realismEnabled } from './realism/manifest';
 import { enhanceArchitecturalMaterials } from './materialAssets';
 
 export type ViewMode = 'walk' | 'drone' | 'isometric';
@@ -385,6 +389,9 @@ export function OfficeSceneCanvas({
     let employeesRig: ReturnType<typeof buildEmployeesAndDesks>;
     let cleanupFreeModels: (() => void) | undefined;
     let cleanupSurfaceMaterials: (() => void) | undefined;
+    let cleanupRealismSurfaces: (() => void) | undefined;
+    let cleanupRealismGlass: (() => void) | undefined;
+    let realismCancelled = false;
 
     try {
       // Sunlit Architectural HDRI PMREM + Spherical-Harmonic LightProbe Indirect Bounce Lighting
@@ -463,6 +470,27 @@ export function OfficeSceneCanvas({
       // The existing geometry remains if a model is unavailable or WebGL memory is limited.
       if (!quality.isSoftwareGl) {
         cleanupFreeModels = enhanceSceneWithFreeModels(scene, quality.useShadows, quality.tier, renderer);
+      }
+      // Photorealism pass (all optional, all fall back silently): real HDRI sky, photographic PBR
+      // surfaces, physically tuned glass. Add ?realism=0 to the URL to disable for A/B checks.
+      if (!quality.isSoftwareGl && realismEnabled()) {
+        cleanupRealismSurfaces = enhancePhotographicSurfaces(building.root, renderer, textures, quality.tier);
+        cleanupRealismGlass = tuneArchitecturalGlass(building.root, quality.tier);
+        void createRealHdriEnvironment({
+          renderer,
+          scene,
+          quality,
+          sunPosition: sunLight.position,
+          isCancelled: () => realismCancelled,
+        })
+          .then((rig) => {
+            if (!rig) return;
+            if (realismCancelled) { rig.dispose(); return; }
+            const previous = envRig;
+            envRig = rig; // new rig already owns scene.environment / background
+            previous.dispose();
+          })
+          .catch((error) => console.warn('Real HDRI unavailable; keeping procedural sky:', error));
       }
       if (quality.tier === 'high') renderer.compile(scene, camera);
     } catch (error) {
@@ -1147,6 +1175,9 @@ export function OfficeSceneCanvas({
       domEl.removeEventListener('webglcontextrestored', onContextRestored);
       window.removeEventListener('resize', onResize);
       cleanupFreeModels?.();
+      realismCancelled = true;
+      cleanupRealismSurfaces?.();
+      cleanupRealismGlass?.();
       cleanupSurfaceMaterials?.();
       employeesRig.dispose();
       building.dispose();

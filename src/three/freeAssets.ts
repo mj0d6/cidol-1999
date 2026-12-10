@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { QualityTier } from './environment';
+import { REALISM_BASE, loadRealismManifest, realismEnabled, type RealismManifest } from './realism/manifest';
 
 /**
  * Version-pinned, CC0 real-world models. Existing handcrafted geometry stays as
@@ -21,6 +22,8 @@ const FREE_MODELS = [
   { role: 'garden-tree', url: 'https://tevy.dev/models/olive-tree/v1/lod0.glb', mobile: 'https://tevy.dev/models/olive-tree/v1/lod1.glb' },
   { role: 'garden-shrub', url: 'https://tevy.dev/models/hazel-shrub/v1/lod0.glb', mobile: 'https://tevy.dev/models/hazel-shrub/v1/lod1.glb' },
   { role: 'lounge-sofa', url: 'https://tevy.dev/models/sofa/v1/lod0.glb', mobile: 'https://tevy.dev/models/sofa/v1/lod1.glb' },
+  // Roles that only have a local Poly Haven model (see scripts/fetch-realism-assets.mjs).
+  { role: 'lounge-chair', url: '', mobile: '' },
   { role: 'corridor-man', url: 'https://cdn.mint.gg/owned-artifacts/cd3a456eccc450a97e212178685445c48858527a03cfedf7b5aeef6e11e2436b', mobile: 'https://cdn.mint.gg/owned-artifacts/cd3a456eccc450a97e212178685445c48858527a03cfedf7b5aeef6e11e2436b' },
   { role: 'corridor-woman', url: 'https://cdn.mint.gg/owned-artifacts/5b55e5e388b7e5b755f656a861e523b893d274d20009e45700fb92cfe007f0d8', mobile: 'https://cdn.mint.gg/owned-artifacts/5b55e5e388b7e5b755f656a861e523b893d274d20009e45700fb92cfe007f0d8' },
 ] as const;
@@ -90,16 +93,27 @@ export function enhanceSceneWithFreeModels(
   const templates: THREE.Object3D[] = [];
   const swaps: Array<{ target: SwapTarget; asset: THREE.Object3D; originals: THREE.Object3D[] }> = [];
 
+  const startLoading = (manifest: RealismManifest | null) => {
   for (const source of FREE_MODELS) {
     const candidates = targets.get(source.role);
     if (!candidates?.length) continue;
 
+    // Prefer a real (Poly Haven, CC0) model downloaded by scripts/fetch-realism-assets.mjs.
+    const local = manifest?.models?.[source.role];
+    const sourceUrl = local
+      ? REALISM_BASE + local.url
+      : mobile ? source.mobile : source.url;
+    if (!sourceUrl) continue;
+
     const cap = mobile
-      ? source.role === 'office-chair' ? 22 : source.role === 'garden-tree' ? 12 : 18
+      ? source.role === 'office-chair' ? 22
+        : source.role === 'garden-tree' ? 12
+        : local && source.role.startsWith('reference-') ? 8
+        : 18
       : Number.POSITIVE_INFINITY;
 
     loader.load(
-      mobile ? source.mobile : source.url,
+      sourceUrl,
       ({ scene: template }) => {
         if (!active) {
           disposeTemplate(template);
@@ -131,11 +145,11 @@ export function enhanceSceneWithFreeModels(
             node.receiveShadow = castShadows && !mobile;
             // Real scanned/photo-textured leaf and bark materials retain their authored
             // PBR appearance; only make leaf cards double-sided when necessary.
-            if (source.role === 'garden-tree' || source.role === 'potted-houseplant' || source.role === 'garden-shrub') {
+            if (source.role === 'garden-tree' || source.role === 'potted-houseplant' || source.role === 'garden-shrub' || source.role.startsWith('reference-')) {
               const materials = Array.isArray(node.material) ? node.material : [node.material];
               for (const material of materials) {
                 if (material instanceof THREE.MeshStandardMaterial) {
-                  if (material.map && material.transparent) material.side = THREE.DoubleSide;
+                  if (material.map && (material.transparent || material.alphaTest > 0)) material.side = THREE.DoubleSide;
                 }
               }
             }
@@ -154,6 +168,13 @@ export function enhanceSceneWithFreeModels(
         console.warn('CC0 model unavailable; using procedural fallback:', source.role, error);
       }
     );
+  }
+  };
+
+  if (realismEnabled()) {
+    void loadRealismManifest().then((manifest) => { if (active) startLoading(manifest); });
+  } else {
+    startLoading(null);
   }
 
   return () => {
