@@ -25,6 +25,7 @@ jobs:
           test -f realism-pack/files/src/three/realism/hdri.ts
           test -f realism-pack/files/scripts/fetch-realism-assets.mjs
           bash realism-pack/apply.sh "$PWD"
+          rm -rf realism-pack # prevent tsc from compiling duplicate staging sources
       - name: Install dependencies without paid services
         run: npm install --legacy-peer-deps --no-audit --no-fund
       - name: TypeScript checks
