@@ -355,7 +355,7 @@ export function OfficeSceneCanvas({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.94;
+    renderer.toneMappingExposure = 1.18;
     renderer.setPixelRatio(quality.pixelRatio);
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = quality.useShadows;
@@ -391,10 +391,10 @@ export function OfficeSceneCanvas({
       envRig = createArchitecturalEnvironment(renderer, scene, quality);
 
       // Calibrated Photographic Architectural Contrast: Crisp Skylight Sun vs Warm Interior Tungsten Glow
-      const hemiLight = new THREE.HemisphereLight(0xe8f1fa, 0x63513e, 0.18);
+      const hemiLight = new THREE.HemisphereLight(0xf0f5ff, 0x807363, 0.62);
       scene.add(hemiLight);
 
-      const sunLight = new THREE.DirectionalLight(0xfff2dc, 1.65);
+      const sunLight = new THREE.DirectionalLight(0xfff4e5, 2.0);
       sunLight.position.set(18, 34, 24);
       sunLight.castShadow = quality.useShadows;
       sunLight.shadow.mapSize.width = quality.shadowMapSize;
@@ -412,7 +412,7 @@ export function OfficeSceneCanvas({
       sunLight.shadow.radius = 1.6;
       scene.add(sunLight);
 
-      const rimLight = new THREE.DirectionalLight(0xc6def7, 0.16);
+      const rimLight = new THREE.DirectionalLight(0xdceaff, 0.32);
       rimLight.position.set(-22, 18, -24);
       scene.add(rimLight);
 
@@ -444,7 +444,7 @@ export function OfficeSceneCanvas({
               [0, 4.2, 21.4, 0.62, 18],
             ];
       for (const [lx, ly, lz, intensity, dist] of warmFills) {
-        const pt = new THREE.PointLight(0xffc978, intensity, dist, 1.85);
+        const pt = new THREE.PointLight(0xffdfb2, intensity * 1.45, dist, 1.65);
         pt.position.set(lx, ly, lz);
         scene.add(pt);
       }
