@@ -231,6 +231,8 @@ function createArmchair(
   castPropShadows = false
 ): THREE.Group {
   const chair = new THREE.Group();
+  chair.userData.freeAssetRole = 'lounge-chair';
+  chair.userData.freeAssetHeight = 0.72;
   const base = new THREE.Mesh(pool.armBaseGeo, woodMat);
   base.position.y = 0.1;
   chair.add(base);
@@ -484,6 +486,8 @@ function createLuxuryThreeSeatSofa(
   pillowMat: THREE.Material
 ): THREE.Group {
   const sofa = new THREE.Group();
+  sofa.userData.freeAssetRole = 'lounge-sofa';
+  sofa.userData.freeAssetHeight = 0.8;
   const plinth = new THREE.Mesh(new THREE.BoxGeometry(2.35, 0.12, 0.88), woodMat);
   plinth.position.y = 0.09;
   sofa.add(plinth);
@@ -644,11 +648,11 @@ export function buildArchitecturalBuilding(
     aoMap: useSecondary ? textures.marbleAo : undefined,
     aoMapIntensity: 0.45,
     color: 0xe6dac9,
-    roughness: 0.32,
+    roughness: 0.56,
     metalness: 0.0,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.15,
-    reflectivity: 0.5,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.55,
+    reflectivity: 0.34,
     envMapIntensity: quality.useReflector ? 0.92 : 1.08,
     transparent: quality.useReflector,
     opacity: quality.useReflector ? (isSoftwareGl ? 0.78 : 0.74) : 1.0,
@@ -1415,6 +1419,7 @@ export function buildArchitecturalBuilding(
 
   // 5. Grand Lobby Foreground: Curved Marble+Walnut Reception, Blue Digital Kiosk, Speed-Gate Turnstiles & Dual Waiting Lounges
   const receptionGroup = new THREE.Group();
+  // The bespoke reception counter is retained: asset substitution must preserve the SNB identity and layout.
   receptionGroup.position.set(0, 0, 21.1);
 
   const recCore = new THREE.Mesh(
