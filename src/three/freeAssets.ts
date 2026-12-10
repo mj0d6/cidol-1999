@@ -1,27 +1,19 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import type { QualityTier } from './environment';
 
 /**
- * Free CC0 GLB replacements. Pinned URLs are stable, publicly documented
- * by tevy.dev. The procedural scene stays intact as a fallback if an asset
- * fails to download or the browser lacks network access.
- *
- * Licensing: https://tevy.dev/docs (CC0 1.0, no paid services).
+ * Version-pinned, CC0 real-world models. Existing handcrafted geometry stays as
+ * a resilient offline fallback. Only decorative meshes are swapped; interactive
+ * desks, employee hit targets, labels and the building shell remain untouched.
+ * Asset source and license: https://tevy.dev/docs (CC0 1.0).
  */
 const FREE_MODELS = [
-  {
-    role: 'office-chair',
-    url: 'https://tevy.dev/models/office-chair/v1/lod0.glb',
-  },
-  {
-    role: 'potted-houseplant',
-    url: 'https://tevy.dev/models/potted-houseplant/v1/lod0.glb',
-  },
-  {
-    role: 'garden-tree',
-    url: 'https://tevy.dev/models/olive-tree/v1/lod0.glb',
-  },
+  { role: 'office-chair', url: 'https://tevy.dev/models/office-chair/v1/lod0.glb', mobile: 'https://tevy.dev/models/office-chair/v1/lod1.glb' },
+  { role: 'potted-houseplant', url: 'https://tevy.dev/models/potted-houseplant/v1/lod0.glb', mobile: 'https://tevy.dev/models/potted-houseplant/v1/lod1.glb' },
+  { role: 'garden-tree', url: 'https://tevy.dev/models/olive-tree/v1/lod0.glb', mobile: 'https://tevy.dev/models/olive-tree/v1/lod1.glb' },
+  { role: 'lounge-sofa', url: 'https://tevy.dev/models/sofa/v1/lod0.glb', mobile: 'https://tevy.dev/models/sofa/v1/lod1.glb' },
 ] as const;
 
 interface SwapTarget extends THREE.Object3D {
@@ -31,33 +23,38 @@ interface SwapTarget extends THREE.Object3D {
   };
 }
 
-function disposeModel(model: THREE.Object3D) {
+function disposeTemplate(model: THREE.Object3D): void {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
   const textures = new Set<THREE.Texture>();
-  model.traverse((obj) => {
-    if (!(obj instanceof THREE.Mesh)) return;
-    if (obj.geometry) geometries.add(obj.geometry);
-    for (const material of Array.isArray(obj.material) ? obj.material : [obj.material]) {
-      if (material) materials.add(material);
-    }
+  model.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return;
+    geometries.add(node.geometry);
+    const mats = Array.isArray(node.material) ? node.material : [node.material];
+    for (const mat of mats) if (mat) materials.add(mat);
   });
-  for (const material of materials) {
-    // Textures in GLB materials share resources between clones.
-    for (const value of Object.values(material)) {
+  for (const mat of materials) {
+    for (const value of Object.values(mat)) {
       if (value instanceof THREE.Texture) textures.add(value);
     }
-    material.dispose();
+    mat.dispose();
   }
-  for (const texture of textures) texture.dispose();
-  for (const geometry of geometries) geometry.dispose();
+  for (const tex of textures) tex.dispose();
+  for (const geo of geometries) geo.dispose();
 }
 
 /**
- * Start progressive asset upgrades without blocking initial scene paint.
- * Returns a cleanup that also cancels any late scene mutations.
+ * Replaces primitives only after an asset is decoded and validated.
+ * Loading happens asynchronously and never blocks the first rendered frame.
+ * Mobile uses lightweight LOD1 models and caps repetitions to avoid GPU crashes.
  */
-export function enhanceSceneWithFreeModels(root: THREE.Object3D, castShadows: boolean): () => void {
+export function enhanceSceneWithFreeModels(
+  root: THREE.Object3D,
+  castShadows: boolean,
+  qualityTier: QualityTier = 'high'
+): () => void {
+  if (qualityTier === 'software') return () => {};
+  const mobile = qualityTier === 'balanced';
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
   const targets = new Map<string, SwapTarget[]>();
@@ -73,66 +70,72 @@ export function enhanceSceneWithFreeModels(root: THREE.Object3D, castShadows: bo
 
   let active = true;
   const templates: THREE.Object3D[] = [];
-  const swaps: Array<{
-    target: SwapTarget;
-    asset: THREE.Object3D;
-    originalChildren: THREE.Object3D[];
-  }> = [];
+  const swaps: Array<{ target: SwapTarget; asset: THREE.Object3D; originals: THREE.Object3D[] }> = [];
 
   for (const source of FREE_MODELS) {
-    if (!targets.has(source.role)) continue;
+    const candidates = targets.get(source.role);
+    if (!candidates?.length) continue;
+
+    const cap = mobile
+      ? source.role === 'office-chair' ? 22 : source.role === 'garden-tree' ? 12 : 18
+      : Number.POSITIVE_INFINITY;
+
     loader.load(
-      source.url,
-      (loaded) => {
-        const template = loaded.scene;
+      mobile ? source.mobile : source.url,
+      ({ scene: template }) => {
         if (!active) {
-          disposeModel(template);
+          disposeTemplate(template);
           return;
         }
 
         const bounds = new THREE.Box3().setFromObject(template);
         const extent = bounds.getSize(new THREE.Vector3());
-        if (bounds.isEmpty() || !Number.isFinite(extent.y) || extent.y <= 0.01) {
-          disposeModel(template);
+        if (bounds.isEmpty() || !Number.isFinite(extent.y) || extent.y < 0.05) {
+          disposeTemplate(template);
           return;
         }
-        templates.push(template);
 
+        templates.push(template);
         const center = bounds.getCenter(new THREE.Vector3());
-        const roleTargets = targets.get(source.role) ?? [];
-        for (const target of roleTargets) {
+        const targetList = candidates.slice(0, cap);
+        for (const target of targetList) {
           const height = Number(target.userData.freeAssetHeight ?? 1);
           if (!Number.isFinite(height) || height <= 0) continue;
           const scale = height / extent.y;
           const asset = template.clone(true);
           asset.scale.setScalar(scale);
+
+          // Put the object's base at local y=0 and center it in the parent.
           asset.position.set(-center.x * scale, -bounds.min.y * scale, -center.z * scale);
           asset.traverse((node) => {
-            if (node instanceof THREE.Mesh) {
-              node.castShadow = castShadows;
-              node.receiveShadow = castShadows;
-            }
+            if (!(node instanceof THREE.Mesh)) return;
+            node.castShadow = castShadows && (!mobile || source.role === 'office-chair');
+            node.receiveShadow = castShadows && !mobile;
+            node.frustumCulled = true;
           });
-          const originalChildren = [...target.children];
-          for (const child of originalChildren) child.visible = false;
+
+          const originals = [...target.children];
+          for (const child of originals) child.visible = false;
           target.add(asset);
-          swaps.push({ target, asset, originalChildren });
+          swaps.push({ target, asset, originals });
         }
       },
       undefined,
-      // If an external CC0 CDN is unavailable, the procedural originals
-      // remain visible and navigation, labels and click targets still work.
-      () => {}
+      (error) => {
+        // Keep original objects when offline, CDN errors or GPU decoding fail.
+        console.warn('CC0 model unavailable; using procedural fallback:', source.role, error);
+      }
     );
   }
 
   return () => {
     active = false;
-    for (const { target, asset, originalChildren } of swaps) {
+    for (const { target, asset, originals } of swaps) {
       target.remove(asset);
-      for (const child of originalChildren) child.visible = true;
+      for (const original of originals) original.visible = true;
     }
-    for (const template of templates) disposeModel(template);
+    // Cloned models share GLB geometry, materials and textures with the template.
+    for (const template of templates) disposeTemplate(template);
     swaps.length = 0;
     templates.length = 0;
   };
