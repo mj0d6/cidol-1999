@@ -4,6 +4,7 @@ import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLigh
 import { DESKS, ROOMS, WALL_SEGMENTS } from '../architecture/floorplan';
 import { detectQualityProfile, type QualityProfile } from './environment';
 import { TextureLibrary } from './textures';
+import { createReferencePlant, type ReferencePlantKind } from './referencePlants';
 
 export interface BuildingSceneResult {
   root: THREE.Group;
@@ -124,60 +125,24 @@ function createBotanicalPalm(
   phase = 0,
   castPropShadows = false
 ): THREE.Group {
-  const plant = new THREE.Group();
-  // Asset loader replaces the complete botanical model after a real scanned GLB loads.
-  plant.userData.freeAssetRole = 'potted-houseplant';
-  plant.userData.freeAssetHeight = height;
-  const potH = height * 0.35;
-  const topR = height * 0.132;
-  const stemH = height * 0.16;
-  void frondMatA; void frondMatB;
-  const { potGeo, soilGeo, stemGeo } = getPalmGeos(height, palmCache, disposables);
-
-  const pot = new THREE.Mesh(potGeo, potMat);
-  pot.castShadow = castPropShadows;
-  pot.receiveShadow = castPropShadows;
-  plant.add(pot);
-
-  const soil = new THREE.Mesh(soilGeo, soilMat);
-  soil.rotation.x = -Math.PI / 2;
-  soil.position.y = potH * 0.945;
-  plant.add(soil);
-
-  // Subtle ringed palm trunk crown emerging cleanly from soil
-  const stem = new THREE.Mesh(stemGeo, barkMat);
-  stem.position.y = potH * 0.92 + stemH * 0.45;
-  stem.castShadow = castPropShadows;
-  plant.add(stem);
-
-  const crownPivot = new THREE.Group();
-  crownPivot.position.y = potH * 0.9 + stemH * 0.75;
-  plant.add(crownPivot);
-
-  // Arching compound palm fronds with paired, individually curved leaflets.
-  crownPivot.add(botanicalLeaves(16 * 22, phase + height, (i, rand) => {
-    const frond = Math.floor(i / 22), pair = Math.floor((i % 22) / 2), side = i % 2 ? 1 : -1;
-    const yaw = frond * 2.39996, t = (pair + 1) / 12;
-    const reach = height * (0.30 + (frond % 3) * 0.035);
-    const radial = new THREE.Vector3(Math.cos(yaw),0,Math.sin(yaw));
-    const lateral = new THREE.Vector3(-Math.sin(yaw)*side,0,Math.cos(yaw)*side);
-    const p = radial.clone().multiplyScalar(reach*t);
-    p.y = height*(0.40*t - 0.30*t*t) + (frond%3)*height*0.025;
-    const dir = lateral.multiplyScalar(0.85).addScaledVector(radial,0.55).add(new THREE.Vector3(0,0.16-t*0.55,0)).normalize();
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir);
-    return {p,q,w:height*(0.018+rand()*0.009),l:height*(0.065+0.085*Math.sin(Math.PI*t))};
-  },castPropShadows));
-
+  // The three species and their ceramic pots follow the reference sheet.
+  // Keep all original authored planting locations, heights and wind animation.
+  void potMat; void soilMat; void barkMat; void frondMatA; void frondMatB; void palmCache;
+  const kind: ReferencePlantKind = height > 2.0
+    ? 'areca'
+    : height < 0.65
+      ? 'monstera'
+      : (['monstera', 'areca', 'bird-of-paradise'] as const)[Math.abs(Math.round(phase * 3)) % 3];
+  const { group, foliage } = createReferencePlant(kind, height, phase, castPropShadows, disposables);
   animatedFoliage.push({
-    group: crownPivot,
+    group: foliage,
     baseRotX: 0,
     baseRotZ: 0,
     phase,
     amplitude: swayAmp,
     speed: swayAmp > 0.02 ? 1.15 : 0.72,
   });
-
-  return plant;
+  return group;
 }
 
 interface PropGeoPool {
