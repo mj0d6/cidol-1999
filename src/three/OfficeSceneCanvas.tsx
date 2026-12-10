@@ -17,6 +17,7 @@ import { buildEmployeesAndDesks, type EmployeeActor } from './employees';
 import { createArchitecturalEnvironment, detectQualityProfile } from './environment';
 import { createTextureLibrary } from './textures';
 import { enhanceSceneWithFreeModels } from './freeAssets';
+import { enhanceArchitecturalMaterials } from './materialAssets';
 
 export type ViewMode = 'walk' | 'drone' | 'isometric';
 
@@ -383,6 +384,7 @@ export function OfficeSceneCanvas({
     let building: ReturnType<typeof buildArchitecturalBuilding>;
     let employeesRig: ReturnType<typeof buildEmployeesAndDesks>;
     let cleanupFreeModels: (() => void) | undefined;
+    let cleanupSurfaceMaterials: (() => void) | undefined;
 
     try {
       // Sunlit Architectural HDRI PMREM + Spherical-Harmonic LightProbe Indirect Bounce Lighting
@@ -451,6 +453,8 @@ export function OfficeSceneCanvas({
       textures = createTextureLibrary(maxAniso, quality.textureDetailScale);
       building = buildArchitecturalBuilding(textures, quality);
       scene.add(building.root);
+      // Stream CC0 photographed plaster and stone over placeholder procedural materials.
+      if (!quality.isSoftwareGl) cleanupSurfaceMaterials = enhanceArchitecturalMaterials(building.root, renderer, textures, quality.tier);
 
       employeesRig = buildEmployeesAndDesks(textures, quality);
       scene.add(employeesRig.root);
@@ -1143,6 +1147,7 @@ export function OfficeSceneCanvas({
       domEl.removeEventListener('webglcontextrestored', onContextRestored);
       window.removeEventListener('resize', onResize);
       cleanupFreeModels?.();
+      cleanupSurfaceMaterials?.();
       employeesRig.dispose();
       building.dispose();
       envRig.dispose();
