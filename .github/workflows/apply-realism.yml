@@ -2,7 +2,7 @@ name: Validate and apply CC0 visual realism pack
 on:
   push:
     branches: [realism-pack-apply]
-    paths: [realism-pack.b64]
+    paths: [realism-pack.b64, .github/workflows/apply-realism.yml]
 permissions:
   contents: write
 jobs:
@@ -26,7 +26,7 @@ jobs:
           test -f realism-pack/files/scripts/fetch-realism-assets.mjs
           bash realism-pack/apply.sh "$PWD"
       - name: Install dependencies without paid services
-        run: npm install --no-audit --no-fund
+        run: npm install --legacy-peer-deps --no-audit --no-fund
       - name: TypeScript checks
         run: npm run lint
       - name: Build real asset-enhanced site
