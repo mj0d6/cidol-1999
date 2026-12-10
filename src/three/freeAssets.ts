@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { QualityTier } from './environment';
 
@@ -54,12 +55,21 @@ function disposeTemplate(model: THREE.Object3D): void {
 export function enhanceSceneWithFreeModels(
   root: THREE.Object3D,
   castShadows: boolean,
-  qualityTier: QualityTier = 'high'
+  qualityTier: QualityTier = 'high',
+  renderer?: THREE.WebGLRenderer
 ): () => void {
   if (qualityTier === 'software') return () => {};
   const mobile = qualityTier === 'balanced';
   const loader = new GLTFLoader();
   loader.setMeshoptDecoder(MeshoptDecoder);
+  // tevy GLBs use Basis/KTX2 textures, so MeshoptDecoder alone cannot load them.
+  // Pin the Basis runtime to the renderer's installed Three.js version.
+  const ktx2 = renderer
+    ? new KTX2Loader()
+        .setTranscoderPath('https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/libs/basis/')
+        .detectSupport(renderer)
+    : null;
+  if (ktx2) loader.setKTX2Loader(ktx2);
   const targets = new Map<string, SwapTarget[]>();
 
   root.traverse((node) => {
@@ -141,5 +151,6 @@ export function enhanceSceneWithFreeModels(
     for (const template of templates) disposeTemplate(template);
     swaps.length = 0;
     templates.length = 0;
+    ktx2?.dispose();
   };
 }
