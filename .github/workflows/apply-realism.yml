@@ -1,0 +1,57 @@
+name: Validate and apply CC0 visual realism pack
+on:
+  push:
+    branches: [realism-pack-apply]
+    paths: [realism-pack.b64]
+permissions:
+  contents: write
+jobs:
+  apply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout exact pack branch
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+      - name: Verify and expand user-supplied pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p realism-pack
+          base64 --decode realism-pack.b64 | tar -xJ -C realism-pack
+          test -f realism-pack/apply.sh
+          test -f realism-pack/files/src/three/realism/hdri.ts
+          test -f realism-pack/files/scripts/fetch-realism-assets.mjs
+          bash realism-pack/apply.sh "$PWD"
+      - name: Install dependencies without paid services
+        run: npm install --no-audit --no-fund
+      - name: TypeScript checks
+        run: npm run lint
+      - name: Build real asset-enhanced site
+        run: npm run build
+      - name: Require actual photographic downloads
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const p="public/assets/realism/manifest.json";
+            if (!fs.existsSync(p)) throw new Error("Realism manifest not created");
+            const m=JSON.parse(fs.readFileSync(p,"utf8"));
+            const n=Object.keys(m.models||{}).length;
+            const t=Object.keys(m.textures||{}).length;
+            console.log("Verified real Poly Haven downloads", {hdri:!!m.hdri,textures:t,models:n});
+            if (!m.hdri || t < 2 || n < 1) throw new Error("Insufficient photographic assets; refusing to deploy fallback-only scene");
+          '
+      - name: Commit verified source to production branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git rm -- realism-pack.b64 .github/workflows/apply-realism.yml
+          git add -- .gitignore package.json scripts/fetch-realism-assets.mjs src/three/OfficeSceneCanvas.tsx src/three/environment.ts src/three/freeAssets.ts src/three/materialAssets.ts src/three/realism
+          git commit -m "Apply and validate photographic CC0 visual realism pack"
+          git push origin HEAD:main
