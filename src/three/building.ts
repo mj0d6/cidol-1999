@@ -40,6 +40,32 @@ function createArchedFrondGeometry(width: number, length: number, droop: number)
   return geo;
 }
 
+// Real individual curved leaf blades, batched into one draw call per plant.
+function botanicalLeaves(count: number, seed: number, sample: (i: number, rand: () => number) => { p: THREE.Vector3; q: THREE.Quaternion; w: number; l: number }, shadow = false): THREE.InstancedMesh {
+  let state = (Math.abs(Math.floor(seed * 1000)) + 17) >>> 0;
+  const rand = () => { state = (Math.imul(state, 1664525) + 1013904223) >>> 0; return state / 4294967296; };
+  const positions: number[] = [], indices: number[] = [];
+  for (let j = 0; j <= 8; j++) {
+    const t = j / 8, width = Math.pow(Math.sin(Math.PI * t), 0.8) * 0.5;
+    positions.push(-width, t, 0.12*t*t, 0, t, 0.12*t*t + width*0.23, width, t, 0.12*t*t);
+    if (j < 8) for (let k=0;k<2;k++) { const a=j*3+k; indices.push(a,a+3,a+1,a+1,a+3,a+4); }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions,3));
+  geo.setIndex(indices); geo.computeVertexNormals();
+  const mat = new THREE.MeshStandardMaterial({color:0xffffff, roughness:0.65, side:THREE.DoubleSide});
+  const mesh = new THREE.InstancedMesh(geo,mat,count);
+  const dummy = new THREE.Object3D();
+  for(let i=0;i<count;i++) {
+    const a=sample(i,rand);
+    dummy.position.copy(a.p); dummy.quaternion.copy(a.q); dummy.scale.set(a.w,a.l,a.w); dummy.updateMatrix();
+    mesh.setMatrixAt(i,dummy.matrix);
+    mesh.setColorAt(i,new THREE.Color().setHSL(0.22+rand()*0.09,0.32+rand()*0.28,0.19+rand()*0.20));
+  }
+  mesh.castShadow=shadow; mesh.receiveShadow=shadow; mesh.computeBoundingSphere();
+  return mesh;
+}
+
 interface PalmGeoEntry {
   potGeo: THREE.LatheGeometry;
   soilGeo: THREE.CircleGeometry;
@@ -99,12 +125,13 @@ function createBotanicalPalm(
   castPropShadows = false
 ): THREE.Group {
   const plant = new THREE.Group();
-  plant.userData.freeAssetRole = 'potted-houseplant';
+  // Botanical geometry is local; no external model replaces it.
   plant.userData.freeAssetHeight = height;
   const potH = height * 0.35;
   const topR = height * 0.132;
   const stemH = height * 0.16;
-  const { potGeo, soilGeo, stemGeo, innerGeo, outerGeo } = getPalmGeos(height, palmCache, disposables);
+  void frondMatA; void frondMatB;
+  const { potGeo, soilGeo, stemGeo } = getPalmGeos(height, palmCache, disposables);
 
   const pot = new THREE.Mesh(potGeo, potMat);
   pot.castShadow = castPropShadows;
@@ -126,25 +153,19 @@ function createBotanicalPalm(
   crownPivot.position.y = potH * 0.9 + stemH * 0.75;
   plant.add(crownPivot);
 
-  for (let i = 0; i < 6; i++) {
-    const yaw = (i / 6) * Math.PI * 2 + 0.2;
-    const frond = new THREE.Mesh(innerGeo, i % 2 === 0 ? frondMatA : frondMatB);
-    frond.position.set(Math.cos(yaw) * topR * 0.12, 0, Math.sin(yaw) * topR * 0.12);
-    frond.rotation.order = 'YXZ';
-    frond.rotation.y = yaw;
-    frond.rotation.x = 0.15 + (i % 2) * 0.08;
-    crownPivot.add(frond);
-  }
-
-  for (let i = 0; i < 10; i++) {
-    const yaw = (i / 10) * Math.PI * 2 + 0.11;
-    const frond = new THREE.Mesh(outerGeo, i % 2 === 0 ? frondMatB : frondMatA);
-    frond.position.set(Math.cos(yaw) * topR * 0.22, -0.02, Math.sin(yaw) * topR * 0.22);
-    frond.rotation.order = 'YXZ';
-    frond.rotation.y = yaw;
-    frond.rotation.x = 0.43 + (i % 3) * 0.11;
-    crownPivot.add(frond);
-  }
+  // Arching compound palm fronds with paired, individually curved leaflets.
+  crownPivot.add(botanicalLeaves(16 * 22, phase + height, (i, rand) => {
+    const frond = Math.floor(i / 22), pair = Math.floor((i % 22) / 2), side = i % 2 ? 1 : -1;
+    const yaw = frond * 2.39996, t = (pair + 1) / 12;
+    const reach = height * (0.30 + (frond % 3) * 0.035);
+    const radial = new THREE.Vector3(Math.cos(yaw),0,Math.sin(yaw));
+    const lateral = new THREE.Vector3(-Math.sin(yaw)*side,0,Math.cos(yaw)*side);
+    const p = radial.clone().multiplyScalar(reach*t);
+    p.y = height*(0.40*t - 0.30*t*t) + (frond%3)*height*0.025;
+    const dir = lateral.multiplyScalar(0.85).addScaledVector(radial,0.55).add(new THREE.Vector3(0,0.16-t*0.55,0)).normalize();
+    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0,1,0),dir);
+    return {p,q,w:height*(0.018+rand()*0.009),l:height*(0.065+0.085*Math.sin(Math.PI*t))};
+  },castPropShadows));
 
   animatedFoliage.push({
     group: crownPivot,
@@ -206,20 +227,13 @@ function createTrailingIvyCluster(
   pot.position.y = 0.065;
   g.add(pot);
 
-  const topCrown = new THREE.Mesh(pool.ivyCrownGeo, ivyMat);
-  topCrown.position.set(0, 0.16, 0.04);
-  topCrown.rotation.x = -0.35;
-  g.add(topCrown);
-
-  for (const [ox, rotY] of [
-    [-0.03, -0.18],
-    [0.03, 0.18],
-  ]) {
-    const drape = new THREE.Mesh(pool.ivyDrapeGeo, ivyMat);
-    drape.position.set(ox, -0.02, 0.095);
-    drape.rotation.set(-0.08, rotY, 0);
-    g.add(drape);
-  }
+  void ivyMat;
+  g.add(botanicalLeaves(95,71,(i,rand)=>{
+    const t=rand(), yaw=rand()*Math.PI*2;
+    const p=new THREE.Vector3(Math.cos(yaw)*0.09,0.16-t*0.29,0.07+Math.sin(yaw)*0.07+t*0.08);
+    const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(rand()*2, yaw, (rand()-0.5)*2));
+    return {p,q,w:0.025+rand()*0.022,l:0.045+rand()*0.035};
+  }));
   return g;
 }
 
@@ -561,10 +575,11 @@ function createExteriorGardenTree(
   castPropShadows = false
 ): THREE.Group {
   const tree = new THREE.Group();
-  tree.userData.freeAssetRole = 'garden-tree';
+  // Botanical geometry is local; no external model replaces it.
   tree.userData.freeAssetHeight = height;
   const trunkH = height * 0.48;
-  const { trunkGeo, branchGeo, cardGeo } = getTreeGeos(height, treeCache, disposables);
+  void foliageMatA; void foliageMatB;
+  const { trunkGeo, branchGeo } = getTreeGeos(height, treeCache, disposables);
 
   const trunk = new THREE.Mesh(trunkGeo, trunkMat);
   trunk.position.y = trunkH / 2;
@@ -575,37 +590,20 @@ function createExteriorGardenTree(
   canopyPivot.position.y = trunkH * 0.88;
   tree.add(canopyPivot);
 
-  for (let b = 0; b < 5; b++) {
-    const yaw = (b / 5) * Math.PI * 2 + 0.3;
-    const branch = new THREE.Mesh(branchGeo, trunkMat);
-    branch.rotation.order = 'YXZ';
-    branch.rotation.y = yaw;
-    branch.rotation.x = 0.55 + (b % 2) * 0.15;
+  for(let j=0;j<9;j++){
+    const yaw=j*2.39996;
+    const branch=new THREE.Mesh(branchGeo,trunkMat);
+    branch.rotation.order='YXZ'; branch.rotation.y=yaw; branch.rotation.x=0.45+(j%3)*0.25;
     canopyPivot.add(branch);
-
-    const tipDist = height * 0.18;
-    const tipY = height * (0.2 + (b % 2) * 0.08);
-    const mat = b % 2 === 0 ? foliageMatA : foliageMatB;
-
-    for (let c = 0; c < 3; c++) {
-      const leafCluster = new THREE.Mesh(cardGeo, mat);
-      leafCluster.position.set(
-        Math.sin(yaw) * tipDist * (0.8 + c * 0.2),
-        tipY + c * height * 0.06,
-        Math.cos(yaw) * tipDist * (0.8 + c * 0.2)
-      );
-      leafCluster.rotation.set((c - 1) * 0.35, yaw + c * 1.04, 0.12);
-      canopyPivot.add(leafCluster);
-    }
   }
-
-  // Crown apex clusters
-  for (let a = 0; a < 3; a++) {
-    const apex = new THREE.Mesh(cardGeo, a % 2 === 0 ? foliageMatB : foliageMatA);
-    apex.position.set(0, height * 0.35, 0);
-    apex.rotation.set(0.32, (a / 3) * Math.PI, 0.18);
-    canopyPivot.add(apex);
-  }
+  canopyPivot.add(botanicalLeaves(2400,phase+height,(i,rand)=>{
+    const cluster=Math.floor(i/100), yaw=cluster*2.39996;
+    const level=cluster%4, radius=height*(0.14+0.025*(3-level));
+    const angle=rand()*Math.PI*2, rr=Math.sqrt(rand())*height*0.12;
+    const p=new THREE.Vector3(Math.cos(yaw)*radius+Math.cos(angle)*rr,height*(0.14+level*0.085)+(rand()-0.5)*height*0.20,Math.sin(yaw)*radius+Math.sin(angle)*rr);
+    const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(rand()*Math.PI,rand()*Math.PI*2,rand()*Math.PI));
+    return {p,q,w:height*(0.012+rand()*0.012),l:height*(0.026+rand()*0.025)};
+  },castPropShadows));
 
   animatedFoliage.push({
     group: canopyPivot,
