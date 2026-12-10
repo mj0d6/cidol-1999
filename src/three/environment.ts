@@ -87,7 +87,9 @@ export function detectQualityProfile(isSoftwareGl: boolean): QualityProfile {
     pixelRatio: Math.min(window.devicePixelRatio || 1, 1.75),
     shadowMapSize: 2048,
     useShadows: true,
-    useTransmission: false,
+    // Enable physically based glass refraction on capable desktop GPUs only.
+    // Mobile/software continue with cheaper transparent reflective glazing.
+    useTransmission: true,
     useRectAreaLights: false,
     useReflector: true,
     useSecondaryMaps: true,
