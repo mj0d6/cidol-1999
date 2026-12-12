@@ -25,12 +25,12 @@ export interface RealismManifest {
 
 export const REALISM_BASE = '/assets/realism/';
 
-/** Add ?realism=0 to the page URL to disable every realism upgrade (A/B comparison, rollback). */
+/** Stable rendering is the default; ?realism=1 explicitly opts into experimental upgrades. */
 export function realismEnabled(): boolean {
   try {
-    return new URLSearchParams(window.location.search).get('realism') !== '0';
+    return new URLSearchParams(window.location.search).get('realism') === '1';
   } catch {
-    return true;
+    return false;
   }
 }
 
