@@ -13,11 +13,6 @@ import {
   resolveVoiceForEmployee,
 } from '../src/data/employeeVoiceManual';
 
-const liveAi = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-  apiVersion: 'v1beta',
-});
-
 const server = http.createServer((_req, res) => {
   res.writeHead(426, { 'Content-Type': 'application/json; charset=utf-8' });
   res.end(JSON.stringify({ error: 'WebSocket upgrade required' }));
@@ -26,6 +21,18 @@ const wss = new WebSocketServer({ server, maxPayload: 256 * 1024 });
 
 wss.on('connection', async (clientWs: WebSocket, req) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
+  const origin = req.headers.origin;
+  if (origin) {
+    try {
+      if (new URL(origin).host !== req.headers.host) {
+        clientWs.close(1008, 'Origin mismatch');
+        return;
+      }
+    } catch {
+      clientWs.close(1008, 'Invalid origin');
+      return;
+    }
+  }
   const employeeId = url.searchParams.get('employeeId') ?? '';
   const emp = EMPLOYEES.find((e) => e.id === employeeId);
 
@@ -46,6 +53,8 @@ wss.on('connection', async (clientWs: WebSocket, req) => {
     clientWs.close();
     return;
   }
+
+  const liveAi = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY!, apiVersion: 'v1beta' });
 
   let session: Session | null = null;
   let isClosed = false;
