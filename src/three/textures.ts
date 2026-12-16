@@ -2188,7 +2188,7 @@ function buildEntranceCanopySignTexture(anisotropy: number, scale = 1): THREE.Ca
   ctx.shadowBlur = 0;
   ctx.fillStyle = '#f2c87d';
   ctx.font = '600 30px "Cairo", "Segoe UI", Tahoma, sans-serif';
-  ctx.fillText('المقر الرئيسي · البوابة الرئيسية', w / 2, h / 2 + 58);
+  ctx.fillText('المقر الرئيسي · البوابة الرئيسية', w / 2, h / 2 + 56);
   ctx.restore();
 
   return makeTexture(c, anisotropy, true);
