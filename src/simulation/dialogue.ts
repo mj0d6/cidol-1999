@@ -42,36 +42,30 @@ export function getSuggestedPrompts(employee: EmployeeSpec): SuggestedPrompt[] {
 export function generateSimulatedReply(employee: EmployeeSpec, userQuestion: string): string {
   const dept = getDepartmentById(employee.zoneId);
   const q = userQuestion.trim();
-
-  if (/مهام|عملك|تعمل|مسؤول|دورك|وظيفتك/.test(q)) {
-    return `حياك الله يا سعادة المدير التنفيذي. بصفتي ${employee.title} في ${dept.name}، أتابع حاليًا ثلاث ركائز أساسية:\n• ${employee.responsibilities.join('\n• ')}\nوكل الفريق جاهز لأي توجيه من سعادتك.`;
+  // This is the offline explanatory fallback, NOT a live operations connector.
+  // Never turn fixed mockup KPI figures into factual achievements.
+  if (/مهام|عملك|تعمل|مسؤول|دورك|وظيفتك|اختصاص/.test(q)) {
+    return `حياك الله. أنا ${employee.firstName}، ${employee.title} في ${dept.name}. من اختصاصي: ${employee.responsibilities.join('؛ ')}. هذه مسؤولياتي الوظيفية، وليست تقريراً لحظياً عن إنجاز اليوم.`;
   }
-
-  if (/شاشة|شاشتك|تتابعها|تتابعه|لوحة|الأرقام|الارقام/.test(q)) {
-    return `يا هلا يا سعادة المدير، أتابع الآن على شاشتي "${employee.screenFocus}"، والظاهر أمامي حاليًا: ${employee.screenMetrics.join('، ')}. والأمور ماشية حسب المستهدف المعتمد في ${dept.name}.`;
+  if (/موقع|مكان|وين|أين|مكاتبها|كم مكتب|وين الإدارة/.test(q)) {
+    return `أهلاً بك في ${dept.name}، وموقعها في الجولة ${dept.locationLabel}. عدد المكاتب في التصميم ${dept.deskCount}، وهذا وصف للمنظومة الافتراضية وليس مؤشراً تشغيلياً.`;
   }
-
-  if (/موقع|مكان|وين|أين|مكاتبها|كم مكتب/.test(q)) {
-    return `نورتنا في ${dept.name} (${dept.locationLabel}) يا سعادة المدير التنفيذي، وتضم الإدارة ${dept.deskCount} ${dept.deskCount === 1 ? 'مكتب' : dept.deskCount <= 10 ? 'مكاتب' : 'مكتبًا'} تعمل على ${dept.description}`;
+  if (/شاشة|شاشتك|لوحة|مؤشر|الارقام|الأرقام|نسبة|مبلغ|كم|إنجاز|مستجد|اليوم|الآن|حالي|حقق|متابعة|حال/.test(q)) {
+    return `شاشتي مخصصة لـ«${employee.screenFocus}»، لكن الأرقام في هذه الجولة بيانات توضيحية، وليست قياسات مباشرة من الأنظمة. المعلومة التشغيلية الحالية غير متاحة من مصدر موثوق، لذلك ما راح أعطيك رقماً غير متحقق منه.`;
   }
-
-  if (/تعاون|تنسيق|إدارات|تكامل|فريق|إنجازات|مستجدات|ماشي الشغل|تحدي/.test(q)) {
-    if (employee.zoneId === 'ceo') {
-      return `التنسيق يومي ومباشر بين قادة الإدارات الثماني لمتابعة التحصيل والمعالجات المالية والتقنية وتجربة العملاء، وجميع المؤشرات محدثة أولًا بأول.`;
-    }
-    return `العمل في ${dept.name} ماشي بوتيرة ممتازة يا سعادة المدير التنفيذي، والتنسيق مستمر مع باقي الإدارات الثماني عبر الممرات والأنظمة الموحدة، ونرفع تقاريرنا الدورية بشكل منتظم للإدارة العليا.`;
+  if (/تعاون|تنسيق|إدارات|تكامل|فريق|تحدي/.test(q)) {
+    return `من اختصاص ${dept.name} التنسيق في الموضوعات المتعلقة بـ${dept.description}. ما أقدر أؤكد مستجدات أو تحديات فعلية دون الاستعلام من مصدر معتمد.`;
   }
-
   if (/إدارة|قسم|مكتب/.test(q)) {
-    return `نورتنا في ${dept.name} (${dept.locationLabel}) يا سعادة المدير التنفيذي، وتضم الإدارة ${dept.deskCount} ${dept.deskCount === 1 ? 'مكتب' : dept.deskCount <= 10 ? 'مكاتب' : 'مكتبًا'} تعمل على ${dept.description}`;
+    return `هذه ${dept.name}، واختصاصها ${dept.description}. وتقدر تستعرض معي الوصف الوظيفي للموظفين دون بيانات عملاء أو مؤشرات حية.`;
   }
-
   if (/شكر|أهل|مرحب|سلام|كيف حال/.test(q)) {
-    return `أهلًا وسهلًا يا سعادة المدير التنفيذي، شرفتنا بمرورك على ${dept.name}. المؤشرات عندنا مستقرة والعمل ماشي على أكمل وجه.`;
+    return `يا هلا ومرحباً، شرفتنا في ${dept.name}. أنا ${employee.firstName} وأقدر أوضح لك نطاق مهامي في هذه الجولة الافتراضية.`;
   }
-
-  const firstResp = employee.responsibilities[0] ?? dept.description;
-  return `حياك الله يا سعادة المدير التنفيذي في ${dept.name}. أركز اليوم على ${firstResp} وأتابع "${employee.screenFocus}" (${employee.screenMetrics[0]})، وننتظر أي توجيه أو ملاحظة من سعادتك.`;
+  if (/ذكاء اصطناعي|إنسان|بشري|حقيقي|روبوت/.test(q)) {
+    return `أنا وكيل ذكاء اصطناعي افتراضي أمثّل دور ${employee.title} ضمن الجولة، ولست موظفاً بشرياً حقيقياً.`;
+  }
+  return `أنا ${employee.firstName}، ${employee.title} في ${dept.name}. أقدر أوضح لك اختصاصي ومهامي الموثقة، أما التفاصيل التشغيلية أو الأرقام غير الموصولة بمصدر مباشر فغير متاحة حالياً.`;
 }
 
 export function getInitialMessages(employee: EmployeeSpec): DialogueMessage[] {
