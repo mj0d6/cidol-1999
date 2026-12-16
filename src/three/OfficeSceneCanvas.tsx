@@ -9,6 +9,7 @@ import {
   getRoomById,
   getZoneAtPosition,
   resolveMovementCollision,
+  isPointWalkable,
   sampleDroneTimeline,
 } from '../architecture/floorplan';
 import { getDepartmentById, type EmployeeSpec, type ZoneId } from '../data/organization';
@@ -640,6 +641,41 @@ export function OfficeSceneCanvas({
     let lastY = 0;
     const raycaster = new THREE.Raycaster();
     const pointerNdc = new THREE.Vector2();
+    // Ground-anchored walking targets; use the same architectural collision map.
+    const step = 0.5;
+    const grid = new Map<string, {x:number;z:number}>();
+    const key = (x:number,z:number) => x + ',' + z;
+    for(let x=-24; x<=24; x+=step) for(let z=-20; z<=33; z+=step)
+      if(isPointWalkable(x,z)) grid.set(key(x,z),{x,z});
+    const clearSegment = (a:{x:number;z:number},b:{x:number;z:number}) => {
+      const n=Math.max(1,Math.ceil(Math.hypot(b.x-a.x,b.z-a.z)/0.15));
+      for(let i=1;i<=n;i++) if(!isPointWalkable(a.x+(b.x-a.x)*i/n,a.z+(b.z-a.z)*i/n)) return false;
+      return true;
+    };
+    const markers = new THREE.Group();
+    scene.add(markers);
+    const markerGeometry = new THREE.CircleGeometry(0.30,32);
+    const markerMaterial = new THREE.MeshBasicMaterial({color:0x987b7b,transparent:true,opacity:0.56,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2,side:THREE.DoubleSide});
+    const dots: THREE.Mesh[] = [];
+    for(let i=0;i<32;i++){
+      const m=new THREE.Mesh(markerGeometry,markerMaterial);
+      m.rotation.x=-Math.PI/2; m.visible=false; markers.add(m); dots.push(m);
+    }
+    let route: {x:number;z:number}[]=[];
+    let lastMarkerUpdate=-Infinity;
+    const updateMarkers=()=>{
+      const p=camera.position;
+      const candidates=[...grid.values()].filter(v=>{
+        const d=Math.hypot(v.x-p.x,v.z-p.z);
+        return d>1.15 && d<8.5 && Number.isInteger(v.x/2) && Number.isInteger(v.z/2) && clearSegment(p,v);
+      }).sort((a,b)=>Math.hypot(a.x-p.x,a.z-p.z)-Math.hypot(b.x-p.x,b.z-p.z));
+      // Local visible targets are reachable by a collision-checked straight segment.
+      dots.forEach((m,i)=>{
+        const v=candidates[i];m.visible=!!v;
+        if(v)m.position.set(v.x,v.z>27?-0.035:0.045,v.z);
+      });
+    };
+
 
     const onPointerDown = (e: PointerEvent) => {
       isDragging = true;
@@ -657,6 +693,7 @@ export function OfficeSceneCanvas({
       lastY = e.clientY;
 
       if (dragDistance > 4) {
+        route = [];
         flightRef.current.active = false;
         guidedFlightRef.current.active = false;
       }
@@ -680,6 +717,17 @@ export function OfficeSceneCanvas({
         pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
         raycaster.setFromCamera(pointerNdc, camera);
         const hits = raycaster.intersectObjects(employeesRig.hitProxies, false);
+        if(viewModeRef.current==='walk' && markers.visible){
+          const dotHit=raycaster.intersectObjects(dots.filter(m=>m.visible),false)[0];
+          if(dotHit && (!hits.length || dotHit.distance<hits[0].distance)){
+            const p=dotHit.object.position;
+            if(clearSegment(camera.position,p)){
+              route=[{x:p.x,z:p.z}];velFwd=0;velStrafe=0;
+              flightRef.current.active=false;guidedFlightRef.current.active=false;
+            }
+            return;
+          }
+        }
         if (hits.length > 0) {
           const empId = hits[0].object.userData.employeeId as string | undefined;
           const actor = employeesRig.actors.find((a) => a.employee.id === empId);
@@ -906,6 +954,9 @@ export function OfficeSceneCanvas({
         intent.left ||
         intent.right;
 
+      if(hasManualInput || viewModeRef.current!=='walk' || flightRef.current.active || guidedFlightRef.current.active) route=[];
+      markers.visible=viewModeRef.current==='walk' && camera.position.y<3 && !flightRef.current.active && !guidedFlightRef.current.active;
+      if(markers.visible && now-lastMarkerUpdate>350){lastMarkerUpdate=now;updateMarkers();}
       if (guidedFlightRef.current.active && guidedFlightRef.current.curve) {
         const gf = guidedFlightRef.current;
         const curve = gf.curve;
@@ -1078,6 +1129,17 @@ export function OfficeSceneCanvas({
           camera.position.z = resolved.z;
         }
 
+        if(route.length && !hasManualInput){
+          const p=route[0], dx=p.x-camera.position.x,dz=p.z-camera.position.z;
+          const d=Math.hypot(dx,dz);
+          if(d<0.045){route.shift();}
+          else{
+            const amount=Math.min(d,2.6*dt);
+            const nx=camera.position.x+dx/d*amount,nz=camera.position.z+dz/d*amount;
+            if(isPointWalkable(nx,nz)){camera.position.x=nx;camera.position.z=nz;}
+            else route=[];
+          }
+        }
         // Maintain true eye height (1.68m) when inside/at entrance, without overriding aerial overview preset
         if (camera.position.y < 6.0) {
           camera.position.y = THREE.MathUtils.lerp(camera.position.y, 1.68, 1 - Math.exp(-8 * dt));
@@ -1182,6 +1244,9 @@ export function OfficeSceneCanvas({
       cleanupRealismSurfaces?.();
       cleanupRealismGlass?.();
       cleanupSurfaceMaterials?.();
+      scene.remove(markers);
+      markerGeometry.dispose();
+      markerMaterial.dispose();
       employeesRig.dispose();
       building.dispose();
       envRig.dispose();
