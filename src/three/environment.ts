@@ -71,19 +71,22 @@ export function detectQualityProfile(isSoftwareGl: boolean): QualityProfile {
     deviceMem <= 4;
 
   if (isMobile) {
+    // iOS WebKit frequently terminates large WebGL scenes without a JS exception.
+    // Keep the same geometry and navigation, but bound GPU memory on phones.
+    const isIOS = /iPhone|iPad|iPod/i.test(ua) || (touchPoints > 1 && /Mac/i.test(ua));
     return {
       tier: 'balanced',
       isSoftwareGl: false,
-      pixelRatio: Math.min(window.devicePixelRatio || 1, 1.4),
-      shadowMapSize: 1024,
-      useShadows: true,
+      pixelRatio: Math.min(window.devicePixelRatio || 1, isIOS ? 1 : 1.25),
+      shadowMapSize: isIOS ? 512 : 768,
+      useShadows: !isIOS,
       useTransmission: false,
       useRectAreaLights: false,
       useReflector: false,
       useSecondaryMaps: true,
       maxPointLights: 4,
       reflectorResolution: 256,
-      textureDetailScale: 0.75,
+      textureDetailScale: /iPhone|iPad|iPod/i.test(ua) ? 0.5 : 0.65,
       fovDesktop: 48,
       fovMaxMobile: 66,
       lodAccessoryDist: 10,
