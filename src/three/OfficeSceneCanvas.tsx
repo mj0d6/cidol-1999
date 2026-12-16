@@ -343,13 +343,16 @@ export function OfficeSceneCanvas({
     const isSoftwareGl = /HeadlessChrome|SwiftShader/i.test(navigator.userAgent);
 
     const quality = detectQualityProfile(isSoftwareGl);
+    // On iOS preserve the existing scene while avoiding cumulative GPU memory
+    // spikes from simultaneous optional HDRI, multi-map PBR and GLB downloads.
+    const lowMemoryIOS = /iPhone|iPad|iPod/i.test(navigator.userAgent);
     const width = container.clientWidth || window.innerWidth;
     const height = container.clientHeight || window.innerHeight;
 
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !quality.isSoftwareGl,
+        antialias: !quality.isSoftwareGl && !lowMemoryIOS,
         powerPreference: quality.tier === 'high' ? 'high-performance' : 'default',
       });
     } catch {
@@ -461,19 +464,19 @@ export function OfficeSceneCanvas({
       building = buildArchitecturalBuilding(textures, quality);
       scene.add(building.root);
       // Stream CC0 photographed plaster and stone over placeholder procedural materials.
-      if (!quality.isSoftwareGl) cleanupSurfaceMaterials = enhanceArchitecturalMaterials(building.root, renderer, textures, quality.tier);
+      if (!quality.isSoftwareGl && !lowMemoryIOS) cleanupSurfaceMaterials = enhanceArchitecturalMaterials(building.root, renderer, textures, quality.tier);
 
       employeesRig = buildEmployeesAndDesks(textures, quality);
       scene.add(employeesRig.root);
       actorsRef.current = employeesRig.actors;
       // Stream real CC0 assets on desktop and mobile, using lower-detail GLBs on phones.
       // The existing geometry remains if a model is unavailable or WebGL memory is limited.
-      if (!quality.isSoftwareGl) {
+      if (!quality.isSoftwareGl && !lowMemoryIOS) {
         cleanupFreeModels = enhanceSceneWithFreeModels(scene, quality.useShadows, quality.tier, renderer);
       }
       // Photorealism pass (all optional, all fall back silently): real HDRI sky, photographic PBR
       // surfaces, physically tuned glass. Add ?realism=0 to the URL to disable for A/B checks.
-      if (!quality.isSoftwareGl && realismEnabled()) {
+      if (!quality.isSoftwareGl && !lowMemoryIOS && realismEnabled()) {
         cleanupRealismSurfaces = enhancePhotographicSurfaces(building.root, renderer, textures, quality.tier);
         cleanupRealismGlass = tuneArchitecturalGlass(building.root, quality.tier);
         void createRealHdriEnvironment({
