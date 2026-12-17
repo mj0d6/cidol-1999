@@ -22,6 +22,7 @@ import {
 } from 'lucide-react';
 import { DRONE_DURATION_SEC, DRONE_KEYFRAMES } from './architecture/floorplan';
 import { EmployeeDialogueDrawer } from './components/EmployeeDialogueDrawer';
+import { OwnerPortalBridge } from './components/OwnerPortalBridge';
 import { NavigatorDrawer } from './components/NavigatorDrawer';
 import { useVoiceNavigation, type VoiceNavResult } from './hooks/useVoiceNavigation';
 import {
@@ -295,6 +296,7 @@ export default function App() {
       data-zone={activeZoneId}
       data-mode={viewMode}
     >
+      <OwnerPortalBridge agentId={selectedEmployee?.agentId ?? null} />
       {/* Full-Viewport 3D Architectural Canvas */}
       <SceneErrorBoundary>
         <OfficeSceneCanvas
