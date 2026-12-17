@@ -31,6 +31,23 @@ for (const name of fs.readdirSync(sourceOut)) {
   }
 }
 
+// Preserve the existing portal navigation; escape its raw CSS newlines for valid JavaScript.
+const shellPath = path.join(out, 'unified-shell.js');
+if (fs.existsSync(shellPath)) {
+  const shell = fs.readFileSync(shellPath, 'utf8');
+  const startTag = 'style.textContent="';
+  const from = shell.indexOf(startTag);
+  const start = from + startTag.length;
+  const end = shell.indexOf('";', start);
+  if (from >= 0 && end > start) {
+    const rawCss = shell.slice(start, end);
+    const repaired = shell.slice(0, start)
+      + rawCss.replace(/\r/g, '\\r').replace(/\n/g, '\\n')
+      + shell.slice(end);
+    fs.writeFileSync(shellPath, repaired);
+  }
+}
+
 const original = fs.readFileSync(path.join(sourceOut, 'index.html'), 'utf8');
 const entry = original.match(/<script[^>]*type="module"[^>]*src="([^"]+)"/)?.[1];
 const stylesheet = original.match(/href="([^"]+\.css)"/)?.[1];
