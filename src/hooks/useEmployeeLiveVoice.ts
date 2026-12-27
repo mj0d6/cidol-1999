@@ -1,4 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { EMPLOYEES } from '../data/organization';
+import { askPortalAgent, PORTAL_MODE } from '../lib/portalAgentApi';
+
+interface PortalSpeechRecognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: { results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }> }) => void) | null;
+  onerror: ((event: { error: string }) => void) | null;
+  onend: (() => void) | null;
+  start(): void;
+  stop(): void;
+}
 
 export type VoiceCallStatus =
   | 'idle'
@@ -57,6 +70,8 @@ export function useEmployeeLiveVoice(callbacks: LiveVoiceCallbacks) {
   callbacksRef.current = callbacks;
 
   const wsRef = useRef<WebSocket | null>(null);
+  const portalSpeechRef = useRef<PortalSpeechRecognition | null>(null);
+  const portalAgentIdRef = useRef<string | null>(null);
   const readyRef = useRef<boolean>(false);
   const mutedRef = useRef<boolean>(false);
   const statusRef = useRef<VoiceCallStatus>('idle');
@@ -99,6 +114,18 @@ export function useEmployeeLiveVoice(callbacks: LiveVoiceCallbacks) {
   const stopVoice = useCallback(() => {
     sessionTokenRef.current += 1;
     readyRef.current = false;
+    if (portalSpeechRef.current) {
+      const recognition = portalSpeechRef.current;
+      portalSpeechRef.current = null;
+      recognition.onresult = null;
+      recognition.onend = null;
+      recognition.onerror = null;
+      try { recognition.stop(); } catch { /* already stopped */ }
+    }
+    portalAgentIdRef.current = null;
+    if (PORTAL_MODE && typeof window !== 'undefined' && 'speechSynthesis' in window) {
+      window.speechSynthesis.cancel();
+    }
 
     if (wsRef.current) {
       try {
@@ -225,12 +252,106 @@ export function useEmployeeLiveVoice(callbacks: LiveVoiceCallbacks) {
     [updateStatus]
   );
 
+  /** Browser speech mode: provides local voice input/output without inventing a Live WebSocket backend. */
+  const portalAskAndSpeak = useCallback(async (agentId: string, text: string, sessionToken: number) => {
+    updateStatus('connecting');
+    try {
+      const reply = await askPortalAgent(agentId, text);
+      if (sessionTokenRef.current !== sessionToken || !readyRef.current) return;
+      callbacksRef.current.onOutputTranscript?.(reply);
+      if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+        callbacksRef.current.onTurnComplete?.();
+        updateStatus('listening');
+        if (!mutedRef.current) { try { portalSpeechRef.current?.start(); } catch { /* already active */ } }
+        return;
+      }
+      updateStatus('speaking');
+      const utterance = new SpeechSynthesisUtterance(reply.slice(0, 1900));
+      utterance.lang = 'ar-SA';
+      utterance.rate = 0.96;
+      const voices = window.speechSynthesis.getVoices();
+      utterance.voice = voices.find(v => v.lang.toLowerCase() === 'ar-sa')
+        || voices.find(v => v.lang.toLowerCase().startsWith('ar')) || null;
+      const done = () => {
+        if (sessionTokenRef.current !== sessionToken || !readyRef.current) return;
+        callbacksRef.current.onTurnComplete?.();
+        updateStatus('listening');
+        if (!mutedRef.current) { try { portalSpeechRef.current?.start(); } catch { /* already active */ } }
+      };
+      utterance.onend = done;
+      utterance.onerror = done;
+      window.speechSynthesis.speak(utterance);
+    } catch (error) {
+      if (sessionTokenRef.current !== sessionToken) return;
+      setErrorMessage(error instanceof Error ? error.message : 'تعذر تشغيل الرد الصوتي.');
+      updateStatus('error');
+    }
+  }, [updateStatus]);
+
   const startVoice = useCallback(
     async (employeeId: string) => {
       stopVoice();
       const currentToken = sessionTokenRef.current;
       setErrorMessage(null);
       updateStatus('connecting');
+
+      if (PORTAL_MODE) {
+        const employee = EMPLOYEES.find((person) => person.id === employeeId);
+        const agentId = employee?.agentId;
+        if (!agentId) {
+          setErrorMessage('الوكيل غير معروف في قاعدة البيانات.');
+          updateStatus('error');
+          return;
+        }
+        const speechWindow = window as unknown as {
+          SpeechRecognition?: new () => PortalSpeechRecognition;
+          webkitSpeechRecognition?: new () => PortalSpeechRecognition;
+        };
+        const SpeechRecognition = speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition;
+        if (!SpeechRecognition) {
+          setErrorMessage('متصفحك لا يدعم التعرف الصوتي المحلي. استخدم المحادثة الكتابية، أو متصفحًا يدعم الإملاء الصوتي.');
+          updateStatus('error');
+          return;
+        }
+        const recognition = new SpeechRecognition();
+        recognition.lang = 'ar-SA';
+        recognition.continuous = false;
+        recognition.interimResults = false;
+        portalSpeechRef.current = recognition;
+        portalAgentIdRef.current = agentId;
+        readyRef.current = true;
+        recognition.onresult = (event) => {
+          if (sessionTokenRef.current !== currentToken || mutedRef.current || !readyRef.current) return;
+          const first = event.results[0];
+          if (!first?.isFinal) return;
+          const utterance = first[0]?.transcript?.trim();
+          if (!utterance) return;
+          callbacksRef.current.onInputTranscript?.(utterance);
+          activeSourcesRef.current.clear();
+          void portalAskAndSpeak(agentId, utterance, currentToken);
+        };
+        recognition.onerror = (event) => {
+          if (sessionTokenRef.current !== currentToken || event.error === 'aborted') return;
+          setErrorMessage('تعذر التعرف على الكلام من الجهاز. استخدم الكتابة أو أعد المحاولة.');
+          updateStatus('error');
+        };
+        recognition.onend = () => {
+          if (sessionTokenRef.current !== currentToken || !readyRef.current) return;
+          // Restarting is handled after a response, not while the model processes audio.
+          if (statusRef.current === 'listening' && !mutedRef.current) {
+            try { recognition.start(); } catch { /* browser recognizer still active */ }
+          }
+        };
+        try {
+          recognition.start(); // Explicit user click starts this branch.
+          updateStatus('listening');
+        } catch {
+          readyRef.current = false;
+          setErrorMessage('تعذر بدء التعرف الصوتي؛ تحقق من صلاحية الميكروفون.');
+          updateStatus('error');
+        }
+        return;
+      }
 
       if (!navigator.mediaDevices?.getUserMedia) {
         setErrorMessage('المتصفح الحالي لا يدعم الميكروفون، يمكنك كتابة سؤالك بالأسفل.');
@@ -409,7 +530,7 @@ export function useEmployeeLiveVoice(callbacks: LiveVoiceCallbacks) {
         }
       };
     },
-    [schedulePlaybackChunk, stopAllPlayback, stopVoice, updateStatus]
+    [portalAskAndSpeak, schedulePlaybackChunk, stopAllPlayback, stopVoice, updateStatus]
   );
 
   const toggleMute = useCallback(() => {
@@ -418,17 +539,27 @@ export function useEmployeeLiveVoice(callbacks: LiveVoiceCallbacks) {
     setIsMuted(next);
     if (next) {
       setMicActiveLevel(0);
+      if (portalSpeechRef.current) {
+        try { portalSpeechRef.current.stop(); } catch { /* ignore */ }
+      }
+    } else if (portalSpeechRef.current && readyRef.current && statusRef.current === 'listening') {
+      try { portalSpeechRef.current.start(); } catch { /* already started */ }
     }
   }, []);
 
   const sendTextDuringCall = useCallback((text: string): boolean => {
+    if (PORTAL_MODE && portalSpeechRef.current && portalAgentIdRef.current && readyRef.current) {
+      try { portalSpeechRef.current.stop(); } catch { /* already stopped */ }
+      void portalAskAndSpeak(portalAgentIdRef.current, text, sessionTokenRef.current);
+      return true;
+    }
     const ws = wsRef.current;
     if (!ws || ws.readyState !== WebSocket.OPEN || !readyRef.current) {
       return false;
     }
     ws.send(JSON.stringify({ text }));
     return true;
-  }, []);
+  }, [portalAskAndSpeak]);
 
   useEffect(() => {
     return () => {
