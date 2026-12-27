@@ -71,13 +71,19 @@ export async function portalAgents(): Promise<PortalAgent[]> {
 
 /** Owner-scoped security-invoker view; read only, never used for banking actions. */
 export async function portalAgentMonitoring(): Promise<PortalMonitor[]> {
-  const r = await fetch(API + '/rest/v1/owner_agent_autonomy_status_v1?select=agent_id,role_title,local_day,attention_required,observations&order=agent_id.asc', {
+  const r = await fetch(API + '/rest/v1/owner_agent_autonomy_status_v1?select=agent_id,role_title,local_day,attention_required,observations&order=local_day.desc,agent_id.asc&limit=340', {
     headers: await authHeaders(), cache: 'no-store',
   });
   if (!r.ok) throw new Error('تعذر قراءة متابعة الوكلاء.');
   const payload: unknown = await r.json();
-  return Array.isArray(payload) ? payload.filter((x): x is PortalMonitor =>
-    !!x && typeof x === 'object' && typeof x.agent_id === 'string') : [];
+  if (!Array.isArray(payload)) return [];
+  const newestByAgent = new Map<string, PortalMonitor>();
+  for (const item of payload) {
+    if (!item || typeof item !== 'object' || typeof item.agent_id !== 'string') continue;
+    const monitor = item as PortalMonitor;
+    if (!newestByAgent.has(monitor.agent_id)) newestByAgent.set(monitor.agent_id, monitor);
+  }
+  return [...newestByAgent.values()].sort((a, b) => a.agent_id.localeCompare(b.agent_id));
 }
 
 /** Internal AI run: the Edge Function audits the run and always requires owner review. */
