@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { EMPLOYEES, getDepartmentById, type EmployeeSpec } from '../data/organization';
 import { useEmployeeLiveVoice } from '../hooks/useEmployeeLiveVoice';
+import { askPortalAgent, PORTAL_MODE } from '../lib/portalAgentApi';
 import {
   getInitialMessages,
   getSuggestedPrompts,
@@ -113,8 +114,9 @@ export function EmployeeDialogueDrawer({ employee, onClose }: EmployeeDialogueDr
     setDetailsExpanded(true);
     activeVoiceMsgIdRef.current = null;
 
-    // Automatically open direct two-way Saudi voice conversation when clicking any employee or manager
-    void startVoice(employee.id);
+    // The original Gemini Live websocket only exists in the standalone Node server.
+    // In the owner portal, microphone permissions must be requested by an explicit tap.
+    if (!PORTAL_MODE) void startVoice(employee.id);
 
     return () => {
       stopVoice();
@@ -158,34 +160,41 @@ export function EmployeeDialogueDrawer({ employee, onClose }: EmployeeDialogueDr
 
     setIsSendingText(true);
     try {
-      const resp = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          employeeId: employee.id,
-          message: trimmed,
-          history: messagesRef.current.slice(-8).map((m) => ({
-            sender: m.sender,
-            text: m.text,
-          })),
-        }),
-      });
-      const data = (await resp.json()) as { reply?: string; error?: string };
-      if (!resp.ok || !data.reply) {
-        setTextError(data.error || 'تعذر وصول الرد الآن، يرجى المحاولة مرة أخرى.');
-        return;
+      let reply: string;
+      if (PORTAL_MODE) {
+        // Authenticated, audited agent run; output stays a draft requiring human review.
+        reply = await askPortalAgent(employee.agentId, trimmed);
+      } else {
+        const resp = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            employeeId: employee.id,
+            message: trimmed,
+            history: messagesRef.current.slice(-8).map((m) => ({
+              sender: m.sender,
+              text: m.text,
+            })),
+          }),
+        });
+        const data = (await resp.json()) as { reply?: string; error?: string };
+        if (!resp.ok || !data.reply) {
+          setTextError(data.error || 'تعذر وصول الرد الآن، يرجى المحاولة مرة أخرى.');
+          return;
+        }
+        reply = data.reply;
       }
       setMessages((prev) => [
         ...prev,
         {
           id: `e-${Date.now()}-${Math.random()}`,
           sender: 'employee',
-          text: data.reply!,
+          text: reply,
           timestamp: 'الآن',
         },
       ]);
-    } catch {
-      setTextError('حدث خطأ في الاتصال بالخادم، حاول مرة أخرى.');
+    } catch (err) {
+      setTextError(err instanceof Error ? err.message : 'حدث خطأ في الاتصال بالخادم، حاول مرة أخرى.');
     } finally {
       setIsSendingText(false);
     }
@@ -243,6 +252,10 @@ export function EmployeeDialogueDrawer({ employee, onClose }: EmployeeDialogueDr
           <span>إغلاق</span>
         </button>
       </div>
+
+      {PORTAL_MODE && <div dir="rtl" className="px-3 py-1.5 text-[10px] text-amber-200 bg-amber-950/35 border-b border-stone-800">
+        الوكيل يقدم مسودات تحليلية تخضع للمراجعة، ولا ينفّذ قرارات مصرفية. الصوت يستخدم إمكانات جهازك عند توفرها.
+      </div>}
 
       {/* Live Saudi Voice Conversation Controls */}
       <div
